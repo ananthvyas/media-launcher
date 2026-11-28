@@ -44,7 +44,7 @@ data class AppsDrawerAdapter(val context: Context) : RecyclerView.Adapter<AppsDr
             CuratedApp("Maps", "com.google.android.apps.maps", R.drawable.maps, 6),
             CuratedApp("Camera", "com.google.android.GoogleCamera", R.drawable.camera, 7),
             CuratedApp("Photos", "com.google.android.apps.photos", R.drawable.photos, 8),
-            CuratedApp("Willow TV", "tv.willow", R.drawable.willow, 9),
+            CuratedApp("Gmail", "com.google.android.gm", R.drawable.gmail, 9),
             CuratedApp("Work Apps", ACTION_WORK_APPS, R.drawable.work_apps, 10)
         )
 

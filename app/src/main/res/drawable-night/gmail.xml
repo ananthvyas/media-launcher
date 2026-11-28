@@ -1,0 +1,30 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="512dp"
+    android:height="512dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <!-- Envelope Main Body -->
+    <path
+        android:fillColor="#FFFDF5"
+        android:pathData="M84,116 L428,116 C448,116 464,132 464,152 L464,376 C464,396 448,412 428,412 L84,412 C64,412 48,396 48,376 L48,152 C48,132 64,116 84,116 Z"/>
+    <!-- Left Vertical Pillar (Coral Pink) -->
+    <path
+        android:fillColor="#FF7597"
+        android:pathData="M84,116 L128,116 L128,412 L84,412 C64,412 48,396 48,376 L48,152 C48,132 64,116 84,116 Z"/>
+    <!-- Right Vertical Pillar (Teal) -->
+    <path
+        android:fillColor="#479396"
+        android:pathData="M384,116 L428,116 C448,116 464,132 464,152 L464,376 C464,396 448,412 428,412 L384,412 Z"/>
+    <!-- Top Envelope Flap (Yellow/Gold 'M' V-shape) -->
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M64,124 L256,272 L448,124 L428,116 L84,116 Z"/>
+    <!-- Flap Accent Stroke -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M64,124 L256,272 L448,124"
+        android:strokeColor="#479396"
+        android:strokeWidth="16"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"/>
+</vector>
