@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="512dp"
+    android:height="512dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <!-- Chat Bubble Body -->
+    <path
+        android:fillColor="#95E88D"
+        android:pathData="M256,52 C145.5,52 56,138.8 56,246 C56,286.6 69,324.3 91.2,355.5 L64,452 L164.4,425.6 C192.6,434.9 223.6,440 256,440 C366.5,440 456,353.2 456,246 C456,138.8 366.5,52 256,52 Z"/>
+    <!-- Inner Ring -->
+    <path
+        android:fillColor="#FFFDF5"
+        android:pathData="M256,96 C170.9,96 102,163.2 102,246 C102,328.8 170.9,396 256,396 C341.1,396 410,328.8 410,246 C410,163.2 341.1,96 256,96 Z"/>
+    <!-- Handset inside -->
+    <path
+        android:fillColor="#479396"
+        android:pathData="M192,162 C200,154 214,154 222,162 L240,180 C248,188 248,200 240,208 L228,220 C236,236 252,252 268,260 L280,248 C288,240 300,240 308,248 L326,266 C334,274 334,288 326,296 L312,310 C296,326 268,326 244,310 C216,292 184,260 166,232 C150,208 150,180 166,164 Z"/>
+</vector>

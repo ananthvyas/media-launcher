@@ -1,0 +1,39 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="512dp"
+    android:height="512dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <!-- Mint background circle -->
+    <path
+        android:fillColor="#AEE6E0"
+        android:pathData="M256,48 C141.1,48 48,141.1 48,256 C48,370.9 141.1,464 256,464 C370.9,464 464,370.9 464,256 C464,141.1 370.9,48 256,48 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="22"/>
+    <!-- Cricket Bat Blade (Rotated diagonal) -->
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M292,156 L356,220 L196,380 C184,392 164,392 152,380 L132,360 C120,348 120,328 132,316 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="22"
+        android:strokeLineJoin="round"/>
+    <!-- Cricket Bat Handle -->
+    <path
+        android:fillColor="#479396"
+        android:pathData="M366,114 L398,146 L340,204 L308,172 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="20"
+        android:strokeLineJoin="round"/>
+    <!-- Cricket Ball (Red/Pink) -->
+    <path
+        android:fillColor="#FF7597"
+        android:pathData="M336,288 C305.1,288 280,313.1 280,344 C280,374.9 305.1,400 336,400 C366.9,400 392,374.9 392,344 C392,313.1 366.9,288 336,288 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="22"/>
+    <!-- Ball Seam -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M300,312 C324,324 348,348 360,372"
+        android:strokeColor="#FFFDF5"
+        android:strokeWidth="14"
+        android:strokeLineCap="round"/>
+</vector>

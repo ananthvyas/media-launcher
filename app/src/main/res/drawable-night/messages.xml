@@ -1,0 +1,21 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="512dp"
+    android:height="512dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <!-- Back bubble (Pink) -->
+    <path
+        android:fillColor="#FF7597"
+        android:pathData="M180,96 L416,96 C442,96 464,118 464,144 L464,284 C464,310 442,332 416,332 L396,332 L396,384 L332,332 L180,332 C154,332 132,310 132,284 L132,144 C132,118 154,96 180,96 Z"/>
+    <!-- Front bubble (Yellow) -->
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M96,176 L332,176 C358,176 380,198 380,224 L380,356 C380,382 358,404 332,404 L180,404 L108,456 L108,404 L96,404 C70,404 48,382 48,356 L48,224 C48,198 70,176 96,176 Z"/>
+    <!-- Text lines inside front bubble -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M116,256 L312,256 M116,320 L248,320"
+        android:strokeColor="#3A7A7D"
+        android:strokeWidth="22"
+        android:strokeLineCap="round"/>
+</vector>

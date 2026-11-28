@@ -1,0 +1,40 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="512dp"
+    android:height="512dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <!-- Outer Photo Frame -->
+    <path
+        android:fillColor="#FFFDF5"
+        android:pathData="M88,64 L424,64 C446,64 464,82 464,104 L464,408 C464,430 446,448 424,448 L88,448 C66,448 48,430 48,408 L48,104 C48,82 66,64 88,64 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="22"
+        android:strokeLineJoin="round"/>
+    <!-- Sky Canvas -->
+    <path
+        android:fillColor="#AEE6E0"
+        android:pathData="M88,104 L424,104 L424,368 L88,368 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="20"
+        android:strokeLineJoin="round"/>
+    <!-- Sun -->
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M168,152 C145.9,152 128,169.9 128,192 C128,214.1 145.9,232 168,232 C190.1,232 208,214.1 208,192 C208,169.9 190.1,152 168,152 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="18"/>
+    <!-- Back Mountain (Pink) -->
+    <path
+        android:fillColor="#FF7597"
+        android:pathData="M200,368 L328,200 L424,324 L424,368 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="20"
+        android:strokeLineJoin="round"/>
+    <!-- Front Mountain (Teal) -->
+    <path
+        android:fillColor="#479396"
+        android:pathData="M88,368 L208,232 L332,368 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="20"
+        android:strokeLineJoin="round"/>
+</vector>

@@ -48,6 +48,22 @@ class HomeScreenFragment : Fragment() {
     private var permissionPromptCard: CardView? = null
     private var btnDismissPermission: ImageView? = null
 
+    // Live Cricket views
+    private var cricketScoreCard: CardView? = null
+    private var cricketScoreTitle: TextView? = null
+    private var cricketScoreSubtitle: TextView? = null
+    private val cricketPollHandler = Handler(Looper.getMainLooper())
+    private var isCricketPolling = false
+
+    private val cricketPollRunnable = object : Runnable {
+        override fun run() {
+            refreshCricketScoreAsync()
+            if (isCricketPolling) {
+                cricketPollHandler.postDelayed(this, 60_000L)
+            }
+        }
+    }
+
     private var mediaSessionManager: MediaSessionManager? = null
     private var notificationListenerComponent: ComponentName? = null
     private var currentController: MediaController? = null
@@ -112,6 +128,11 @@ class HomeScreenFragment : Fragment() {
         permissionPromptCard = view.findViewById(R.id.permission_prompt_card)
         btnDismissPermission = view.findViewById(R.id.btn_dismiss_permission)
 
+        // Initialize Live Cricket score views
+        cricketScoreCard = view.findViewById(R.id.cricket_score_card)
+        cricketScoreTitle = view.findViewById(R.id.cricket_score_title)
+        cricketScoreSubtitle = view.findViewById(R.id.cricket_score_subtitle)
+
         notificationListenerComponent = ComponentName(requireContext(), MediaNotificationListenerService::class.java)
         mediaSessionManager = requireContext().getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
 
@@ -157,6 +178,15 @@ class HomeScreenFragment : Fragment() {
         nowPlayingArt?.setOnClickListener(openAppListener)
         nowPlayingTitle?.setOnClickListener(openAppListener)
         nowPlayingArtist?.setOnClickListener(openAppListener)
+
+        cricketScoreCard?.setOnClickListener {
+            refreshCricketScoreAsync()
+            val willowIntent = context?.packageManager?.getLaunchIntentForPackage("tv.willow")
+            if (willowIntent != null) {
+                willowIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(willowIntent)
+            }
+        }
     }
 
     private fun openNowPlayingApp() {
@@ -185,11 +215,44 @@ class HomeScreenFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         checkPermissionAndSetupMedia()
+        startCricketPolling()
     }
 
     override fun onPause() {
         super.onPause()
         tearDownMediaListeners()
+        stopCricketPolling()
+    }
+
+    private fun startCricketPolling() {
+        isCricketPolling = true
+        cricketPollHandler.removeCallbacks(cricketPollRunnable)
+        cricketPollHandler.post(cricketPollRunnable)
+    }
+
+    private fun stopCricketPolling() {
+        isCricketPolling = false
+        cricketPollHandler.removeCallbacks(cricketPollRunnable)
+    }
+
+    private fun refreshCricketScoreAsync() {
+        Thread {
+            val match = CricketScoreFetcher.fetchIndiaLiveMatch()
+            cricketPollHandler.post {
+                val card = cricketScoreCard ?: return@post
+                val titleView = cricketScoreTitle ?: return@post
+                val subtitleView = cricketScoreSubtitle ?: return@post
+
+                if (match != null && match.isLive) {
+                    titleView.text = match.scoreLine
+                    titleView.isSelected = true
+                    subtitleView.text = match.statusLine
+                    card.visibility = View.VISIBLE
+                } else {
+                    card.visibility = View.GONE
+                }
+            }
+        }.start()
     }
 
     private fun checkPermissionAndSetupMedia() {
@@ -393,5 +456,8 @@ class HomeScreenFragment : Fragment() {
         btnNowPlayingNext = null
         permissionPromptCard = null
         btnDismissPermission = null
+        cricketScoreCard = null
+        cricketScoreTitle = null
+        cricketScoreSubtitle = null
     }
 }

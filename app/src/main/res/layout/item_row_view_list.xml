@@ -1,36 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
-
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="wrap_content"
-    android:clickable="false"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_margin="32dp">
+    android:orientation="vertical"
+    android:gravity="center"
+    android:paddingVertical="8dp"
+    android:paddingHorizontal="12dp">
 
-        <ImageView
-            android:src="@mipmap/ic_launcher"
-            android:id="@+id/app_icon"
-            android:clickable="false"
-            android:layout_width="100dp"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:scaleType="centerCrop"
-            android:layout_height="100dp" />
+    <ImageView
+        android:id="@+id/app_icon"
+        android:layout_width="84dp"
+        android:layout_height="84dp"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:scaleType="fitCenter"
+        android:src="@mipmap/ic_launcher" />
 
+    <TextView
+        android:id="@+id/tv_app_name"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:lines="1"
+        android:text="App"
+        android:textColor="@color/app_text_color"
+        android:textSize="15sp" />
 
-        <TextView
-            android:layout_marginStart="16dp"
-            android:layout_width="wrap_content"
-            android:text="Chrome"
-            android:clickable="false"
-            android:textColor="@color/app_text_color"
-            android:lines="1"
-            android:textSize="16sp"
-            android:layout_marginTop="4dp"
-            android:layout_below="@id/app_icon"
-            android:layout_centerInParent="true"
-            android:ellipsize="end"
-            android:fontFamily="sans-serif"
-            android:layout_height="wrap_content"
-            android:id="@+id/tv_app_name"/>
-
-<!--    </LinearLayout>-->
-</RelativeLayout>
+</LinearLayout>

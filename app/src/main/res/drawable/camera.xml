@@ -1,0 +1,44 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="512dp"
+    android:height="512dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <!-- Top Shutter Button -->
+    <path
+        android:fillColor="#FF7597"
+        android:pathData="M104,116 L160,116 L160,156 L104,156 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="22"
+        android:strokeLineJoin="round"/>
+    <!-- Camera Body -->
+    <path
+        android:fillColor="#AEE6E0"
+        android:pathData="M88,156 L176,156 L204,108 L308,108 L336,156 L424,156 C446,156 464,174 464,196 L464,396 C464,418 446,436 424,436 L88,436 C66,436 48,418 48,396 L48,196 C48,174 66,156 88,156 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="22"
+        android:strokeLineJoin="round"/>
+    <!-- Horizontal Stripe -->
+    <path
+        android:fillColor="#479396"
+        android:pathData="M48,256 L464,256 L464,336 L48,336 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="22"/>
+    <!-- Outer Lens Ring -->
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M256,192 C198.6,192 152,238.6 152,296 C152,353.4 198.6,400 256,400 C313.4,400 360,353.4 360,296 C360,238.6 313.4,192 256,192 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="22"/>
+    <!-- Inner Lens Glass -->
+    <path
+        android:fillColor="#FFFDF5"
+        android:pathData="M256,236 C222.9,236 196,262.9 196,296 C196,329.1 222.9,356 256,356 C289.1,356 316,329.1 316,296 C316,262.9 289.1,236 256,236 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="22"/>
+    <!-- Flash Dot -->
+    <path
+        android:fillColor="#FF7597"
+        android:pathData="M396,196 C385,196 376,205 376,216 C376,227 385,236 396,236 C407,236 416,227 416,216 C416,205 407,196 396,196 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="16"/>
+</vector>

@@ -26,7 +26,6 @@ import java.util.concurrent.TimeUnit
 class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        installAPK()
         setContentView(R.layout.activity_main)
         supportFragmentManager
             .beginTransaction()

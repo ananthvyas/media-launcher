@@ -1,0 +1,34 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="512dp"
+    android:height="512dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <!-- Briefcase Handle -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M192,148 L192,108 C192,90 206,76 224,76 L288,76 C306,76 320,90 320,108 L320,148"
+        android:strokeColor="#000000"
+        android:strokeWidth="22"
+        android:strokeLineJoin="round"/>
+    <!-- Briefcase Bottom Body (Teal) -->
+    <path
+        android:fillColor="#479396"
+        android:pathData="M84,148 L428,148 C448,148 464,164 464,184 L464,396 C464,416 448,432 428,432 L84,432 C64,432 48,416 48,396 L48,184 C48,164 64,148 84,148 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="22"
+        android:strokeLineJoin="round"/>
+    <!-- Briefcase Top Flap (Mint) -->
+    <path
+        android:fillColor="#AEE6E0"
+        android:pathData="M84,148 L428,148 C448,148 464,164 464,184 L464,256 C464,272 448,284 428,284 L84,284 C64,284 48,272 48,256 L48,184 C48,164 64,148 84,148 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="22"
+        android:strokeLineJoin="round"/>
+    <!-- Center Clasp (Yellow) -->
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M224,244 L288,244 L288,324 L224,324 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="22"
+        android:strokeLineJoin="round"/>
+</vector>

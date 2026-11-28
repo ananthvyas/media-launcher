@@ -1,0 +1,45 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="512dp"
+    android:height="512dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <!-- Mint background circle -->
+    <path
+        android:fillColor="#AEE6E0"
+        android:pathData="M256,48 C141.1,48 48,141.1 48,256 C48,370.9 141.1,464 256,464 C370.9,464 464,370.9 464,256 C464,141.1 370.9,48 256,48 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="22"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"/>
+    <!-- Shade arc -->
+    <path
+        android:fillColor="#82CFC7"
+        android:pathData="M256,48 C370.9,48 464,141.1 464,256 C464,370.9 370.9,464 256,464 C335,430 390,350 390,256 C390,162 335,82 256,48 Z"/>
+    <!-- Re-stroke outer circle -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M256,48 C141.1,48 48,141.1 48,256 C48,370.9 141.1,464 256,464 C370.9,464 464,370.9 464,256 C464,141.1 370.9,48 256,48 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="22"/>
+    <!-- Phone handset body -->
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M168,142 C180,130 200,130 212,142 L238,168 C250,180 250,198 238,210 L220,228 C216,232 216,238 220,244 C232,262 250,280 268,292 C274,296 280,296 284,292 L302,274 C314,262 332,262 344,274 L370,300 C382,312 382,332 370,344 L348,366 C326,388 288,390 254,368 C216,344 168,296 144,258 C122,224 124,186 146,164 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="22"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"/>
+    <!-- Signal waves -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M290,158 C318,158 342,182 342,210"
+        android:strokeColor="#000000"
+        android:strokeWidth="20"
+        android:strokeLineCap="round"/>
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M290,116 C340,116 384,160 384,210"
+        android:strokeColor="#000000"
+        android:strokeWidth="20"
+        android:strokeLineCap="round"/>
+</vector>

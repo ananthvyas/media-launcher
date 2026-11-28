@@ -1,81 +1,68 @@
 package com.greyhaze.medialauncher.apps
 
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
+import android.content.pm.LauncherActivityInfo
+import android.content.pm.LauncherApps
+import android.os.Process
+import android.os.UserHandle
+import android.os.UserManager
+import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ArrayAdapter
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.recyclerview.widget.RecyclerView
 import com.greyhaze.medialauncher.R
-import java.io.File
-import java.util.*
-
 
 data class AppsDrawerAdapter(val context: Context) : RecyclerView.Adapter<AppsDrawerAdapter.ViewHolder>() {
-    private var appsList: MutableList<AppInfo>? = null
-    init {
-        val pManager: PackageManager = context.packageManager
-        appsList = mutableListOf()
-        appsList?.let {
-            val i = Intent(Intent.ACTION_MAIN, null)
-            i.addCategory(Intent.CATEGORY_LAUNCHER)
+    private val appsList: MutableList<AppInfo> = mutableListOf()
 
-            val paths = context.assets.list("apk")
-            if (paths != null) {
-                for (path in paths) {
-                    val absolutePath: String? = context.getExternalFilesDir("Download")?.absolutePath
-                    val file = absolutePath?.let { pth -> File(pth) }
-                    val outputFile = File(file, path)
-                    val info = pManager.getPackageArchiveInfo(outputFile.path, 0)
-                    info?.let { apk ->
-                        val app = AppInfo()
-                        app.packageName = apk.packageName
-                        when(path) {
-                            "audiobook.apk" -> {
-                                app.label = "Audiobook"
-                                app.icon = AppCompatResources.getDrawable(context, R.drawable.audiobook)
-                                app.priority = 1
-                            }
-                            "library.apk" -> {
-                                app.label = "Library"
-                                app.icon = AppCompatResources.getDrawable(context, R.drawable.library)
-                                app.priority = 2
-                            }
-                            "music.apk" -> {
-                                app.label = "Music"
-                                app.icon = AppCompatResources.getDrawable(context, R.drawable.music)
-                                app.priority = 3
-                            }
-                            "podcast.apk" -> {
-                                app.label = "Podcast"
-                                app.icon = AppCompatResources.getDrawable(context, R.drawable.podcast)
-                                app.priority = 4
-                            }
-                        }
-                        app.label?.let { _ ->
-                            it.add(app)
-                        }
-                    }
-                }
-            }
-            val comparator: Comparator<AppInfo> = Comparator<AppInfo> { h1, h2 ->
-                h1.priority.compareTo(h2.priority)
-            }
-            it.sortWith(comparator)
-        }
+    companion object {
+        private const val ACTION_WORK_APPS = "__WORK_PROFILE_APPS__"
     }
-    class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
-        var textView: TextView
-        var img: ImageView
-        init {
-            //Finds the views from our row.xml
-            textView = itemView.findViewById(R.id.tv_app_name)
-            img = itemView.findViewById(R.id.app_icon)
+
+    private data class CuratedApp(
+        val label: String,
+        val packageName: String,
+        val iconRes: Int,
+        val priority: Int
+    )
+
+    init {
+        val curatedApps = listOf(
+            CuratedApp("Phone", "com.google.android.dialer", R.drawable.phone, 1),
+            CuratedApp("Messages", "com.google.android.apps.messaging", R.drawable.messages, 2),
+            CuratedApp("WhatsApp", "com.whatsapp", R.drawable.whatsapp, 3),
+            CuratedApp("Podcast", "com.bambuna.podcastaddict", R.drawable.podcast, 4),
+            CuratedApp("YT Music", "com.google.android.apps.youtube.music", R.drawable.music, 5),
+            CuratedApp("Maps", "com.google.android.apps.maps", R.drawable.maps, 6),
+            CuratedApp("Camera", "com.google.android.GoogleCamera", R.drawable.camera, 7),
+            CuratedApp("Photos", "com.google.android.apps.photos", R.drawable.photos, 8),
+            CuratedApp("Willow TV", "tv.willow", R.drawable.willow, 9),
+            CuratedApp("Work Apps", ACTION_WORK_APPS, R.drawable.work_apps, 10)
+        )
+
+        for (item in curatedApps) {
+            val app = AppInfo().apply {
+                label = item.label
+                packageName = item.packageName
+                icon = AppCompatResources.getDrawable(context, item.iconRes)
+                priority = item.priority
+            }
+            appsList.add(app)
         }
+        appsList.sortBy { it.priority }
+    }
+
+    class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        var textView: TextView = itemView.findViewById(R.id.tv_app_name)
+        var img: ImageView = itemView.findViewById(R.id.app_icon)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
@@ -84,31 +71,109 @@ data class AppsDrawerAdapter(val context: Context) : RecyclerView.Adapter<AppsDr
             parent,
             false
         )
-
         return ViewHolder(view)
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        appsList?.let {
-            val appLabel = it[position].label.toString()
-            val appPackage = it[position].packageName.toString()
-            val appIcon = it[position].icon
+        val item = appsList[position]
+        val appLabel = item.label.toString()
+        val appPackage = item.packageName.toString()
+        val appIcon = item.icon
 
-            holder.textView.text = appLabel
-            holder.img.setImageDrawable(appIcon)
-            val launchApp = View.OnClickListener {
+        holder.textView.text = appLabel
+        holder.img.setImageDrawable(appIcon)
+        val launchApp = View.OnClickListener {
+            if (appPackage == ACTION_WORK_APPS) {
+                showWorkProfileAppsDialog()
+            } else {
                 val intent = context.packageManager.getLaunchIntentForPackage(appPackage)
                 if (intent != null) {
                     context.startActivity(intent)
+                } else {
+                    Toast.makeText(context, "$appLabel is not installed", Toast.LENGTH_SHORT).show()
                 }
             }
-            holder.img.setOnClickListener(launchApp)
-            holder.textView.setOnClickListener(launchApp)
-            holder.itemView.setOnClickListener(launchApp)
         }
+        holder.img.setOnClickListener(launchApp)
+        holder.textView.setOnClickListener(launchApp)
+        holder.itemView.setOnClickListener(launchApp)
+    }
+
+    private data class WorkAppEntry(
+        val label: String,
+        val activityInfo: LauncherActivityInfo?,
+        val userHandle: UserHandle?,
+        val fallbackPackage: String? = null
+    )
+
+    private fun showWorkProfileAppsDialog() {
+        val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
+        val userManager = context.getSystemService(Context.USER_SERVICE) as? UserManager
+        val entries = mutableListOf<WorkAppEntry>()
+
+        // Also include Amazon Paging (com.amazon.sos) at top if installed on personal profile
+        try {
+            val sosInfo = context.packageManager.getApplicationInfo("com.amazon.sos", 0)
+            val sosLabel = context.packageManager.getApplicationLabel(sosInfo).toString()
+            entries.add(WorkAppEntry("$sosLabel (Paging)", null, null, "com.amazon.sos"))
+        } catch (_: Exception) {
+        }
+
+        if (launcherApps != null && userManager != null) {
+            val myUser = Process.myUserHandle()
+            val profiles = userManager.userProfiles.filter { it != myUser }
+            for (profile in profiles) {
+                try {
+                    val acts = launcherApps.getActivityList(null, profile)
+                        .sortedBy { it.label.toString().lowercase() }
+                    for (act in acts) {
+                        entries.add(WorkAppEntry(act.label.toString(), act, profile, null))
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        if (entries.isEmpty()) {
+            Toast.makeText(
+                context,
+                "Work profile is paused or empty. Opening Settings...",
+                Toast.LENGTH_SHORT
+            ).show()
+            context.startActivity(Intent(Settings.ACTION_SETTINGS))
+            return
+        }
+
+        val labels = entries.map { it.label }.toTypedArray()
+        val adapter = ArrayAdapter(context, android.R.layout.simple_list_item_1, labels)
+
+        AlertDialog.Builder(context)
+            .setTitle("Work & Paging Apps")
+            .setAdapter(adapter) { _, which ->
+                val chosen = entries[which]
+                if (chosen.fallbackPackage != null) {
+                    val intent = context.packageManager.getLaunchIntentForPackage(chosen.fallbackPackage)
+                    if (intent != null) {
+                        context.startActivity(intent)
+                    }
+                } else if (chosen.activityInfo != null && chosen.userHandle != null) {
+                    try {
+                        launcherApps?.startMainActivity(
+                            chosen.activityInfo.componentName,
+                            chosen.userHandle,
+                            null,
+                            null
+                        )
+                    } catch (e: Exception) {
+                        Toast.makeText(context, "Could not launch ${chosen.label}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     override fun getItemCount(): Int {
-        return appsList?.size ?: 0
+        return appsList.size
     }
 }
