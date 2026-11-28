@@ -12,12 +12,14 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.SeekBar
 import android.widget.TextView
 import androidx.cardview.widget.CardView
 import androidx.core.app.NotificationManagerCompat
@@ -41,8 +43,28 @@ class HomeScreenFragment : Fragment() {
     private var nowPlayingTitle: TextView? = null
     private var nowPlayingArtist: TextView? = null
     private var btnNowPlayingPrev: ImageView? = null
+    private var btnNowPlayingRewind: ImageView? = null
     private var btnNowPlayingPlayPause: ImageView? = null
+    private var btnNowPlayingFastForward: ImageView? = null
     private var btnNowPlayingNext: ImageView? = null
+    private var nowPlayingProgressContainer: View? = null
+    private var nowPlayingSeekBar: SeekBar? = null
+    private var nowPlayingElapsed: TextView? = null
+    private var nowPlayingDuration: TextView? = null
+
+    private val progressHandler = Handler(Looper.getMainLooper())
+    private var isUserSeeking = false
+    private var currentTrackDurationMs: Long = 0L
+
+    private val progressUpdateRunnable = object : Runnable {
+        override fun run() {
+            updateProgressBar()
+            val state = currentController?.playbackState?.state
+            if (state == PlaybackState.STATE_PLAYING) {
+                progressHandler.postDelayed(this, 1000L)
+            }
+        }
+    }
 
     // Permission views
     private var permissionPromptCard: CardView? = null
@@ -57,6 +79,8 @@ class HomeScreenFragment : Fragment() {
         private const val TAG = "HomeScreenFragment"
         private const val PREFS_NAME = "media_launcher_prefs"
         private const val PREF_DISMISSED_PERMISSION = "dismiss_permission_prompt"
+        private const val REWIND_MS = 10_000L
+        private const val FAST_FORWARD_MS = 30_000L
     }
 
     private val sessionsChangedListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
@@ -105,8 +129,14 @@ class HomeScreenFragment : Fragment() {
         nowPlayingTitle = view.findViewById(R.id.now_playing_title)
         nowPlayingArtist = view.findViewById(R.id.now_playing_artist)
         btnNowPlayingPrev = view.findViewById(R.id.btn_now_playing_prev)
+        btnNowPlayingRewind = view.findViewById(R.id.btn_now_playing_rewind)
         btnNowPlayingPlayPause = view.findViewById(R.id.btn_now_playing_play_pause)
+        btnNowPlayingFastForward = view.findViewById(R.id.btn_now_playing_fast_forward)
         btnNowPlayingNext = view.findViewById(R.id.btn_now_playing_next)
+        nowPlayingProgressContainer = view.findViewById(R.id.now_playing_progress_container)
+        nowPlayingSeekBar = view.findViewById(R.id.now_playing_seekbar)
+        nowPlayingElapsed = view.findViewById(R.id.now_playing_elapsed)
+        nowPlayingDuration = view.findViewById(R.id.now_playing_duration)
 
         // Initialize Permission prompt views
         permissionPromptCard = view.findViewById(R.id.permission_prompt_card)
@@ -145,9 +175,40 @@ class HomeScreenFragment : Fragment() {
             currentController?.transportControls?.skipToPrevious()
         }
 
+        btnNowPlayingRewind?.setOnClickListener {
+            seekRelative(-REWIND_MS)
+        }
+
+        btnNowPlayingFastForward?.setOnClickListener {
+            seekRelative(FAST_FORWARD_MS)
+        }
+
         btnNowPlayingNext?.setOnClickListener {
             currentController?.transportControls?.skipToNext()
         }
+
+        nowPlayingSeekBar?.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser && currentTrackDurationMs > 0L) {
+                    val targetMs = (progress.toLong() * currentTrackDurationMs) / 1000L
+                    nowPlayingElapsed?.text = formatDurationMs(targetMs)
+                }
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {
+                isUserSeeking = true
+            }
+
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                isUserSeeking = false
+                val bar = seekBar ?: return
+                if (currentTrackDurationMs > 0L) {
+                    val targetMs = (bar.progress.toLong() * currentTrackDurationMs) / 1000L
+                    currentController?.transportControls?.seekTo(targetMs)
+                }
+                updateProgressBar()
+            }
+        })
 
         val openAppListener = View.OnClickListener {
             openNowPlayingApp()
@@ -157,6 +218,71 @@ class HomeScreenFragment : Fragment() {
         nowPlayingArt?.setOnClickListener(openAppListener)
         nowPlayingTitle?.setOnClickListener(openAppListener)
         nowPlayingArtist?.setOnClickListener(openAppListener)
+    }
+
+    private fun seekRelative(deltaMs: Long) {
+        val controller = currentController ?: return
+        val currentPos = computeCurrentPlaybackPositionMs(controller.playbackState)
+        val duration = currentTrackDurationMs
+        val target = if (duration > 0L) {
+            (currentPos + deltaMs).coerceIn(0L, duration)
+        } else {
+            (currentPos + deltaMs).coerceAtLeast(0L)
+        }
+        controller.transportControls.seekTo(target)
+    }
+
+    private fun computeCurrentPlaybackPositionMs(state: PlaybackState?): Long {
+        if (state == null) return 0L
+        var position = state.position
+        if (position < 0L) return 0L
+        if (state.state == PlaybackState.STATE_PLAYING) {
+            val timeDelta = SystemClock.elapsedRealtime() - state.lastPositionUpdateTime
+            if (state.lastPositionUpdateTime > 0L && timeDelta > 0L) {
+                val speed = if (state.playbackSpeed > 0f) state.playbackSpeed else 1f
+                position += (timeDelta * speed).toLong()
+            }
+        }
+        if (currentTrackDurationMs > 0L) {
+            position = position.coerceIn(0L, currentTrackDurationMs)
+        }
+        return position
+    }
+
+    private fun updateProgressBar() {
+        val container = nowPlayingProgressContainer ?: return
+        val seekBar = nowPlayingSeekBar ?: return
+        val elapsedView = nowPlayingElapsed ?: return
+        val durationView = nowPlayingDuration ?: return
+
+        val duration = currentTrackDurationMs
+        val state = currentController?.playbackState
+        if (duration <= 0L || state == null) {
+            container.visibility = View.GONE
+            return
+        }
+
+        container.visibility = View.VISIBLE
+        durationView.text = formatDurationMs(duration)
+
+        if (!isUserSeeking) {
+            val pos = computeCurrentPlaybackPositionMs(state)
+            elapsedView.text = formatDurationMs(pos)
+            val progress = ((pos * 1000L) / duration).toInt().coerceIn(0, 1000)
+            seekBar.progress = progress
+        }
+    }
+
+    private fun formatDurationMs(ms: Long): String {
+        val totalSeconds = (ms / 1000L).coerceAtLeast(0L)
+        val hours = totalSeconds / 3600L
+        val minutes = (totalSeconds % 3600L) / 60L
+        val seconds = totalSeconds % 60L
+        return if (hours > 0L) {
+            String.format("%d:%02d:%02d", hours, minutes, seconds)
+        } else {
+            String.format("%d:%02d", minutes, seconds)
+        }
     }
 
     private fun openNowPlayingApp() {
@@ -190,6 +316,7 @@ class HomeScreenFragment : Fragment() {
     override fun onPause() {
         super.onPause()
         tearDownMediaListeners()
+        progressHandler.removeCallbacks(progressUpdateRunnable)
     }
 
     private fun checkPermissionAndSetupMedia() {
@@ -261,6 +388,7 @@ class HomeScreenFragment : Fragment() {
         if (newController == null) {
             currentController?.unregisterCallback(mediaCallback)
             currentController = null
+            progressHandler.removeCallbacks(progressUpdateRunnable)
             nowPlayingCard?.visibility = View.GONE
             return
         }
@@ -279,6 +407,8 @@ class HomeScreenFragment : Fragment() {
         val titleView = nowPlayingTitle ?: return
         val artistView = nowPlayingArtist ?: return
         val artView = nowPlayingArt ?: return
+
+        currentTrackDurationMs = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
 
         val description = metadata?.description
         val title = description?.title?.toString()
@@ -318,6 +448,8 @@ class HomeScreenFragment : Fragment() {
                 artView.setImageResource(R.drawable.ic_music_note)
             }
         }
+
+        updateProgressBar()
     }
 
     private fun loadArtUri(uri: Uri, imageView: ImageView) {
@@ -343,6 +475,7 @@ class HomeScreenFragment : Fragment() {
         val playPauseBtn = btnNowPlayingPlayPause ?: return
 
         if (state == null || state.state == PlaybackState.STATE_NONE || state.state == PlaybackState.STATE_STOPPED) {
+            progressHandler.removeCallbacks(progressUpdateRunnable)
             card.visibility = View.GONE
             return
         }
@@ -352,6 +485,12 @@ class HomeScreenFragment : Fragment() {
         playPauseBtn.setImageResource(
             if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow
         )
+
+        progressHandler.removeCallbacks(progressUpdateRunnable)
+        updateProgressBar()
+        if (isPlaying) {
+            progressHandler.postDelayed(progressUpdateRunnable, 1000L)
+        }
     }
 
     private fun tearDownMediaListeners() {
@@ -380,6 +519,7 @@ class HomeScreenFragment : Fragment() {
     override fun onDestroyView() {
         super.onDestroyView()
         tearDownMediaListeners()
+        progressHandler.removeCallbacks(progressUpdateRunnable)
         recyclerView = null
         adapter = null
         layoutManager = null
@@ -389,8 +529,14 @@ class HomeScreenFragment : Fragment() {
         nowPlayingTitle = null
         nowPlayingArtist = null
         btnNowPlayingPrev = null
+        btnNowPlayingRewind = null
         btnNowPlayingPlayPause = null
+        btnNowPlayingFastForward = null
         btnNowPlayingNext = null
+        nowPlayingProgressContainer = null
+        nowPlayingSeekBar = null
+        nowPlayingElapsed = null
+        nowPlayingDuration = null
         permissionPromptCard = null
         btnDismissPermission = null
     }
