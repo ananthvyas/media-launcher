@@ -4,13 +4,13 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:gravity="center"
-    android:paddingVertical="8dp"
+    android:paddingVertical="5dp"
     android:paddingHorizontal="12dp">
 
     <ImageView
         android:id="@+id/app_icon"
-        android:layout_width="84dp"
-        android:layout_height="84dp"
+        android:layout_width="76dp"
+        android:layout_height="76dp"
         android:background="?android:attr/selectableItemBackgroundBorderless"
         android:scaleType="fitCenter"
         android:src="@mipmap/ic_launcher" />

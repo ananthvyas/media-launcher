@@ -1,9 +1,13 @@
 package com.greyhaze.medialauncher
 
+import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -12,13 +16,18 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.cardview.widget.CardView
 import androidx.core.app.NotificationManagerCompat
 import androidx.fragment.app.Fragment
@@ -27,7 +36,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.greyhaze.medialauncher.apps.AppsDrawerAdapter
 
 /**
- * Fragment to display the home page for media launcher with Now Playing overlay.
+ * Fragment to display the home page for media launcher with Now Playing overlay and Live Cricket overlay.
  */
 class HomeScreenFragment : Fragment() {
     private var recyclerView: RecyclerView? = null
@@ -41,8 +50,28 @@ class HomeScreenFragment : Fragment() {
     private var nowPlayingTitle: TextView? = null
     private var nowPlayingArtist: TextView? = null
     private var btnNowPlayingPrev: ImageView? = null
+    private var btnNowPlayingRewind: ImageView? = null
     private var btnNowPlayingPlayPause: ImageView? = null
+    private var btnNowPlayingFastForward: ImageView? = null
     private var btnNowPlayingNext: ImageView? = null
+    private var nowPlayingProgressContainer: View? = null
+    private var nowPlayingSeekBar: SeekBar? = null
+    private var nowPlayingElapsed: TextView? = null
+    private var nowPlayingDuration: TextView? = null
+
+    private val progressHandler = Handler(Looper.getMainLooper())
+    private var isUserSeeking = false
+    private var currentTrackDurationMs: Long = 0L
+
+    private val progressUpdateRunnable = object : Runnable {
+        override fun run() {
+            updateProgressBar()
+            val state = currentController?.playbackState?.state
+            if (state == PlaybackState.STATE_PLAYING) {
+                progressHandler.postDelayed(this, 1000L)
+            }
+        }
+    }
 
     // Permission views
     private var permissionPromptCard: CardView? = null
@@ -52,6 +81,11 @@ class HomeScreenFragment : Fragment() {
     private var cricketScoreCard: CardView? = null
     private var cricketScoreTitle: TextView? = null
     private var cricketScoreSubtitle: TextView? = null
+    private var cricketWidgetPlayersRow: View? = null
+    private var cricketWidgetBatters: TextView? = null
+    private var cricketWidgetBowler: TextView? = null
+    private var cricketWidgetBallsRow: LinearLayout? = null
+    private var latestCricketMatch: CricketMatchScore? = null
     private val cricketPollHandler = Handler(Looper.getMainLooper())
     private var isCricketPolling = false
 
@@ -73,6 +107,8 @@ class HomeScreenFragment : Fragment() {
         private const val TAG = "HomeScreenFragment"
         private const val PREFS_NAME = "media_launcher_prefs"
         private const val PREF_DISMISSED_PERMISSION = "dismiss_permission_prompt"
+        private const val REWIND_MS = 10_000L
+        private const val FAST_FORWARD_MS = 30_000L
     }
 
     private val sessionsChangedListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
@@ -121,8 +157,14 @@ class HomeScreenFragment : Fragment() {
         nowPlayingTitle = view.findViewById(R.id.now_playing_title)
         nowPlayingArtist = view.findViewById(R.id.now_playing_artist)
         btnNowPlayingPrev = view.findViewById(R.id.btn_now_playing_prev)
+        btnNowPlayingRewind = view.findViewById(R.id.btn_now_playing_rewind)
         btnNowPlayingPlayPause = view.findViewById(R.id.btn_now_playing_play_pause)
+        btnNowPlayingFastForward = view.findViewById(R.id.btn_now_playing_fast_forward)
         btnNowPlayingNext = view.findViewById(R.id.btn_now_playing_next)
+        nowPlayingProgressContainer = view.findViewById(R.id.now_playing_progress_container)
+        nowPlayingSeekBar = view.findViewById(R.id.now_playing_seekbar)
+        nowPlayingElapsed = view.findViewById(R.id.now_playing_elapsed)
+        nowPlayingDuration = view.findViewById(R.id.now_playing_duration)
 
         // Initialize Permission prompt views
         permissionPromptCard = view.findViewById(R.id.permission_prompt_card)
@@ -132,6 +174,10 @@ class HomeScreenFragment : Fragment() {
         cricketScoreCard = view.findViewById(R.id.cricket_score_card)
         cricketScoreTitle = view.findViewById(R.id.cricket_score_title)
         cricketScoreSubtitle = view.findViewById(R.id.cricket_score_subtitle)
+        cricketWidgetPlayersRow = view.findViewById(R.id.cricket_widget_players_row)
+        cricketWidgetBatters = view.findViewById(R.id.cricket_widget_batters)
+        cricketWidgetBowler = view.findViewById(R.id.cricket_widget_bowler)
+        cricketWidgetBallsRow = view.findViewById(R.id.cricket_widget_balls_row)
 
         notificationListenerComponent = ComponentName(requireContext(), MediaNotificationListenerService::class.java)
         mediaSessionManager = requireContext().getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
@@ -166,9 +212,40 @@ class HomeScreenFragment : Fragment() {
             currentController?.transportControls?.skipToPrevious()
         }
 
+        btnNowPlayingRewind?.setOnClickListener {
+            seekRelative(-REWIND_MS)
+        }
+
+        btnNowPlayingFastForward?.setOnClickListener {
+            seekRelative(FAST_FORWARD_MS)
+        }
+
         btnNowPlayingNext?.setOnClickListener {
             currentController?.transportControls?.skipToNext()
         }
+
+        nowPlayingSeekBar?.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser && currentTrackDurationMs > 0L) {
+                    val targetMs = (progress.toLong() * currentTrackDurationMs) / 1000L
+                    nowPlayingElapsed?.text = formatDurationMs(targetMs)
+                }
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {
+                isUserSeeking = true
+            }
+
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                isUserSeeking = false
+                val bar = seekBar ?: return
+                if (currentTrackDurationMs > 0L) {
+                    val targetMs = (bar.progress.toLong() * currentTrackDurationMs) / 1000L
+                    currentController?.transportControls?.seekTo(targetMs)
+                }
+                updateProgressBar()
+            }
+        })
 
         val openAppListener = View.OnClickListener {
             openNowPlayingApp()
@@ -180,12 +257,308 @@ class HomeScreenFragment : Fragment() {
         nowPlayingArtist?.setOnClickListener(openAppListener)
 
         cricketScoreCard?.setOnClickListener {
-            refreshCricketScoreAsync()
-            val willowIntent = context?.packageManager?.getLaunchIntentForPackage("tv.willow")
+            showCricketCommentaryOverlay()
+        }
+    }
+
+    private fun seekRelative(deltaMs: Long) {
+        val controller = currentController ?: return
+        val currentPos = computeCurrentPlaybackPositionMs(controller.playbackState)
+        val duration = currentTrackDurationMs
+        val target = if (duration > 0L) {
+            (currentPos + deltaMs).coerceIn(0L, duration)
+        } else {
+            (currentPos + deltaMs).coerceAtLeast(0L)
+        }
+        controller.transportControls.seekTo(target)
+    }
+
+    private fun computeCurrentPlaybackPositionMs(state: PlaybackState?): Long {
+        if (state == null) return 0L
+        var position = state.position
+        if (position < 0L) return 0L
+        if (state.state == PlaybackState.STATE_PLAYING) {
+            val timeDelta = SystemClock.elapsedRealtime() - state.lastPositionUpdateTime
+            if (state.lastPositionUpdateTime > 0L && timeDelta > 0L) {
+                val speed = if (state.playbackSpeed > 0f) state.playbackSpeed else 1f
+                position += (timeDelta * speed).toLong()
+            }
+        }
+        if (currentTrackDurationMs > 0L) {
+            position = position.coerceIn(0L, currentTrackDurationMs)
+        }
+        return position
+    }
+
+    private fun updateProgressBar() {
+        val container = nowPlayingProgressContainer ?: return
+        val seekBar = nowPlayingSeekBar ?: return
+        val elapsedView = nowPlayingElapsed ?: return
+        val durationView = nowPlayingDuration ?: return
+
+        val duration = currentTrackDurationMs
+        val state = currentController?.playbackState
+        if (duration <= 0L || state == null) {
+            container.visibility = View.GONE
+            return
+        }
+
+        container.visibility = View.VISIBLE
+        durationView.text = formatDurationMs(duration)
+
+        if (!isUserSeeking) {
+            val pos = computeCurrentPlaybackPositionMs(state)
+            elapsedView.text = formatDurationMs(pos)
+            val progress = ((pos * 1000L) / duration).toInt().coerceIn(0, 1000)
+            seekBar.progress = progress
+        }
+    }
+
+    private fun formatDurationMs(ms: Long): String {
+        val totalSeconds = (ms / 1000L).coerceAtLeast(0L)
+        val hours = totalSeconds / 3600L
+        val minutes = (totalSeconds % 3600L) / 60L
+        val seconds = totalSeconds % 60L
+        return if (hours > 0L) {
+            String.format("%d:%02d:%02d", hours, minutes, seconds)
+        } else {
+            String.format("%d:%02d", minutes, seconds)
+        }
+    }
+
+    private fun showCricketCommentaryOverlay() {
+        val ctx = context ?: return
+        val match = latestCricketMatch ?: return
+
+        val dialogView = LayoutInflater.from(ctx).inflate(R.layout.dialog_cricket_commentary, null)
+        val titleView = dialogView.findViewById<TextView>(R.id.overlay_match_title)
+        val scoreView = dialogView.findViewById<TextView>(R.id.overlay_score_line)
+        val statusView = dialogView.findViewById<TextView>(R.id.overlay_status_line)
+        val activePlayersView = dialogView.findViewById<TextView>(R.id.overlay_active_players)
+        val recentBallsContainer = dialogView.findViewById<LinearLayout>(R.id.overlay_recent_balls_container)
+        val commentaryContainer = dialogView.findViewById<LinearLayout>(R.id.overlay_commentary_container)
+        val btnRefresh = dialogView.findViewById<TextView>(R.id.btn_overlay_refresh)
+        val btnClose = dialogView.findViewById<TextView>(R.id.btn_overlay_close)
+        val btnOpenWillow = dialogView.findViewById<View>(R.id.btn_overlay_open_willow)
+
+        scoreView.text = match.scoreLine
+        statusView.text = match.statusLine
+        activePlayersView.text = "Loading live scorecard & commentary..."
+        renderRecentBallsRow(ctx, recentBallsContainer, match.recentBalls)
+
+        val dialog = AlertDialog.Builder(ctx)
+            .setView(dialogView)
+            .create()
+
+        fun loadDetails() {
+            btnRefresh.text = "Loading..."
+            Thread {
+                val refreshedMatch = CricketScoreFetcher.fetchIndiaLiveMatch() ?: match
+                val details = CricketScoreFetcher.fetchMatchDetails(refreshedMatch)
+                cricketPollHandler.post {
+                    if (!dialog.isShowing) return@post
+                    btnRefresh.text = "↻ Refresh"
+                    latestCricketMatch = refreshedMatch
+                    cricketScoreTitle?.text = refreshedMatch.scoreLine
+                    cricketScoreSubtitle?.text = refreshedMatch.statusLine
+                    updateWidgetPlayersView(refreshedMatch)
+                    cricketWidgetBallsRow?.let { renderRecentBallsRow(ctx, it, refreshedMatch.recentBalls) }
+
+                    if (details != null) {
+                        titleView.text = details.matchTitle
+                        scoreView.text = details.scoreLine
+                        statusView.text = details.statusLine
+
+                        if (details.activePlayersSummary.isNotEmpty()) {
+                            activePlayersView.text = details.activePlayersSummary
+                            activePlayersView.visibility = View.VISIBLE
+                        } else {
+                            activePlayersView.text = details.statusLine
+                        }
+
+                        renderRecentBallsRow(ctx, recentBallsContainer, details.recentBalls)
+                        populateCommentaryItems(ctx, commentaryContainer, details.commentaries)
+                    } else {
+                        activePlayersView.text = "Unable to load detailed commentary right now."
+                    }
+                }
+            }.start()
+        }
+
+        btnRefresh.setOnClickListener {
+            loadDetails()
+        }
+
+        btnClose.setOnClickListener {
+            dialog.dismiss()
+        }
+
+        btnOpenWillow.setOnClickListener {
+            dialog.dismiss()
+            val willowIntent = ctx.packageManager.getLaunchIntentForPackage("tv.willow")
             if (willowIntent != null) {
                 willowIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(willowIntent)
+            } else {
+                Toast.makeText(ctx, "Willow TV is not installed", Toast.LENGTH_SHORT).show()
             }
+        }
+
+        dialog.show()
+        loadDetails()
+    }
+
+    private fun updateWidgetPlayersView(match: CricketMatchScore) {
+        val row = cricketWidgetPlayersRow ?: return
+        val battersView = cricketWidgetBatters ?: return
+        val bowlerView = cricketWidgetBowler ?: return
+
+        if (match.battersLine.isNotEmpty() || match.bowlerLine.isNotEmpty()) {
+            battersView.text = match.battersLine
+            bowlerView.text = match.bowlerLine
+            row.visibility = View.VISIBLE
+        } else {
+            row.visibility = View.GONE
+        }
+    }
+
+    private fun renderRecentBallsRow(ctx: Context, container: LinearLayout, balls: List<String>) {
+        container.removeAllViews()
+        if (balls.isEmpty()) {
+            container.visibility = View.GONE
+            return
+        }
+        container.visibility = View.VISIBLE
+        val density = ctx.resources.displayMetrics.density
+
+        val labelView = TextView(ctx).apply {
+            text = " LAST 6:"
+            textSize = 10f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(ctx.resources.getColor(R.color.now_playing_subtext, null))
+            setPadding(0, 0, (6 * density).toInt(), 0)
+        }
+        container.addView(labelView)
+
+        for (ball in balls) {
+            val (bgColor, textColor) = when {
+                ball == "W" -> Color.parseColor("#FF7597") to Color.WHITE
+                ball == "4" || ball == "6" -> Color.parseColor("#479396") to Color.WHITE
+                ball == "•" -> Color.parseColor("#3A3A3C") to Color.parseColor("#CCCCCC")
+                else -> Color.parseColor("#525256") to Color.WHITE
+            }
+
+            val sizePx = (20 * density).toInt()
+            val chip = TextView(ctx).apply {
+                text = ball
+                textSize = 10f
+                gravity = Gravity.CENTER
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(textColor)
+                layoutParams = LinearLayout.LayoutParams(sizePx, sizePx).apply {
+                    marginEnd = (5 * density).toInt()
+                }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(bgColor)
+                }
+            }
+            container.addView(chip)
+        }
+    }
+
+    private fun populateCommentaryItems(
+        ctx: Context,
+        container: LinearLayout,
+        items: List<CricketCommentaryItem>
+    ) {
+        container.removeAllViews()
+        val density = ctx.resources.displayMetrics.density
+
+        if (items.isEmpty()) {
+            val emptyView = TextView(ctx).apply {
+                text = "No ball-by-ball commentary available yet."
+                textSize = 13f
+                setTextColor(ctx.resources.getColor(R.color.now_playing_subtext, null))
+            }
+            container.addView(emptyView)
+            return
+        }
+
+        for (item in items) {
+            val rowLayout = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, (8 * density).toInt(), 0, (10 * density).toInt())
+            }
+
+            val headerRow = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+
+            if (item.overText.isNotEmpty()) {
+                val overView = TextView(ctx).apply {
+                    text = item.overText
+                    textSize = 12f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(ctx.resources.getColor(R.color.app_text_color, null))
+                    setPadding(0, 0, (8 * density).toInt(), 0)
+                }
+                headerRow.addView(overView)
+            }
+
+            val badgeBgColor = when (item.badgeText) {
+                "W" -> Color.parseColor("#FF7597")
+                "4", "6" -> Color.parseColor("#479396")
+                else -> Color.parseColor("#666666")
+            }
+
+            val badgeView = TextView(ctx).apply {
+                text = item.badgeText
+                textSize = 11f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(Color.WHITE)
+                setPadding((7 * density).toInt(), (2 * density).toInt(), (7 * density).toInt(), (2 * density).toInt())
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 6 * density
+                    setColor(badgeBgColor)
+                }
+            }
+            headerRow.addView(badgeView)
+
+            val shortHeaderView = TextView(ctx).apply {
+                text = item.headerText
+                textSize = 13f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(ctx.resources.getColor(R.color.app_text_color, null))
+                setPadding((8 * density).toInt(), 0, 0, 0)
+            }
+            headerRow.addView(shortHeaderView)
+            rowLayout.addView(headerRow)
+
+            if (item.bodyText.isNotEmpty()) {
+                val bodyView = TextView(ctx).apply {
+                    text = item.bodyText
+                    textSize = 13f
+                    setTextColor(ctx.resources.getColor(R.color.now_playing_subtext, null))
+                    setPadding(0, (4 * density).toInt(), 0, 0)
+                }
+                rowLayout.addView(bodyView)
+            }
+
+            val divider = View(ctx).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    (1 * density).toInt()
+                ).apply {
+                    topMargin = (8 * density).toInt()
+                }
+                setBackgroundColor(Color.parseColor("#22888888"))
+            }
+            rowLayout.addView(divider)
+
+            container.addView(rowLayout)
         }
     }
 
@@ -222,6 +595,7 @@ class HomeScreenFragment : Fragment() {
         super.onPause()
         tearDownMediaListeners()
         stopCricketPolling()
+        progressHandler.removeCallbacks(progressUpdateRunnable)
     }
 
     private fun startCricketPolling() {
@@ -243,10 +617,17 @@ class HomeScreenFragment : Fragment() {
                 val titleView = cricketScoreTitle ?: return@post
                 val subtitleView = cricketScoreSubtitle ?: return@post
 
+                latestCricketMatch = match
                 if (match != null && match.isLive) {
                     titleView.text = match.scoreLine
                     titleView.isSelected = true
                     subtitleView.text = match.statusLine
+                    updateWidgetPlayersView(match)
+                    context?.let { ctx ->
+                        cricketWidgetBallsRow?.let { row ->
+                            renderRecentBallsRow(ctx, row, match.recentBalls)
+                        }
+                    }
                     card.visibility = View.VISIBLE
                 } else {
                     card.visibility = View.GONE
@@ -324,6 +705,7 @@ class HomeScreenFragment : Fragment() {
         if (newController == null) {
             currentController?.unregisterCallback(mediaCallback)
             currentController = null
+            progressHandler.removeCallbacks(progressUpdateRunnable)
             nowPlayingCard?.visibility = View.GONE
             return
         }
@@ -342,6 +724,8 @@ class HomeScreenFragment : Fragment() {
         val titleView = nowPlayingTitle ?: return
         val artistView = nowPlayingArtist ?: return
         val artView = nowPlayingArt ?: return
+
+        currentTrackDurationMs = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
 
         val description = metadata?.description
         val title = description?.title?.toString()
@@ -381,6 +765,8 @@ class HomeScreenFragment : Fragment() {
                 artView.setImageResource(R.drawable.ic_music_note)
             }
         }
+
+        updateProgressBar()
     }
 
     private fun loadArtUri(uri: Uri, imageView: ImageView) {
@@ -406,6 +792,7 @@ class HomeScreenFragment : Fragment() {
         val playPauseBtn = btnNowPlayingPlayPause ?: return
 
         if (state == null || state.state == PlaybackState.STATE_NONE || state.state == PlaybackState.STATE_STOPPED) {
+            progressHandler.removeCallbacks(progressUpdateRunnable)
             card.visibility = View.GONE
             return
         }
@@ -415,6 +802,12 @@ class HomeScreenFragment : Fragment() {
         playPauseBtn.setImageResource(
             if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow
         )
+
+        progressHandler.removeCallbacks(progressUpdateRunnable)
+        updateProgressBar()
+        if (isPlaying) {
+            progressHandler.postDelayed(progressUpdateRunnable, 1000L)
+        }
     }
 
     private fun tearDownMediaListeners() {
@@ -443,6 +836,7 @@ class HomeScreenFragment : Fragment() {
     override fun onDestroyView() {
         super.onDestroyView()
         tearDownMediaListeners()
+        progressHandler.removeCallbacks(progressUpdateRunnable)
         recyclerView = null
         adapter = null
         layoutManager = null
@@ -452,12 +846,22 @@ class HomeScreenFragment : Fragment() {
         nowPlayingTitle = null
         nowPlayingArtist = null
         btnNowPlayingPrev = null
+        btnNowPlayingRewind = null
         btnNowPlayingPlayPause = null
+        btnNowPlayingFastForward = null
         btnNowPlayingNext = null
+        nowPlayingProgressContainer = null
+        nowPlayingSeekBar = null
+        nowPlayingElapsed = null
+        nowPlayingDuration = null
         permissionPromptCard = null
         btnDismissPermission = null
         cricketScoreCard = null
         cricketScoreTitle = null
         cricketScoreSubtitle = null
+        cricketWidgetPlayersRow = null
+        cricketWidgetBatters = null
+        cricketWidgetBowler = null
+        cricketWidgetBallsRow = null
     }
 }

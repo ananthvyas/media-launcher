@@ -13,9 +13,11 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_alignParentTop="true"
-        android:layout_marginTop="12dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="4dp"
+        android:layout_marginTop="4dp"
+        android:clipToPadding="false"
+        android:clipChildren="false"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
         android:paddingStart="16dp"
         android:paddingEnd="16dp">
 
@@ -24,60 +26,112 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_toStartOf="@+id/settings_button"
+            android:layout_marginTop="2dp"
+            android:layout_marginBottom="2dp"
             android:layout_marginEnd="12dp"
             android:layout_centerVertical="true"
             android:visibility="gone"
             android:clickable="true"
             android:focusable="true"
             android:foreground="?android:attr/selectableItemBackground"
-            app:cardCornerRadius="14dp"
-            app:cardElevation="2dp"
+            app:cardCornerRadius="16dp"
+            app:cardElevation="4dp"
             app:cardBackgroundColor="@color/now_playing_background">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
+                android:orientation="vertical"
                 android:paddingHorizontal="12dp"
                 android:paddingVertical="8dp">
 
-                <ImageView
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
-                    android:src="@drawable/willow"
-                    android:contentDescription="Live Cricket" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <ImageView
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:src="@drawable/willow"
+                        android:contentDescription="Live Cricket" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="10dp"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/cricket_score_title"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textStyle="bold"
+                            android:textSize="14sp"
+                            android:singleLine="true"
+                            android:ellipsize="marquee"
+                            android:marqueeRepeatLimit="marquee_forever"
+                            android:scrollHorizontally="true"
+                            android:textColor="@color/app_text_color"
+                            tools:text="NZ 356  vs  IND 116/6 (46.0 ov)*" />
+
+                        <TextView
+                            android:id="@+id/cricket_score_subtitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textSize="12sp"
+                            android:singleLine="true"
+                            android:ellipsize="end"
+                            android:textColor="@color/now_playing_subtext"
+                            tools:text="2nd Test • Day 2 • India trail by 240 runs" />
+                    </LinearLayout>
+                </LinearLayout>
 
                 <LinearLayout
-                    android:layout_width="0dp"
+                    android:id="@+id/cricket_widget_players_row"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginStart="10dp"
-                    android:orientation="vertical">
+                    android:layout_marginTop="4dp"
+                    android:orientation="horizontal"
+                    android:gravity="top"
+                    android:visibility="gone">
 
                     <TextView
-                        android:id="@+id/cricket_score_title"
-                        android:layout_width="match_parent"
+                        android:id="@+id/cricket_widget_batters"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:textStyle="bold"
-                        android:textSize="14sp"
-                        android:singleLine="true"
-                        android:ellipsize="marquee"
-                        android:marqueeRepeatLimit="marquee_forever"
-                        android:scrollHorizontally="true"
-                        android:textColor="@color/app_text_color"
-                        tools:text="NZ 331/8 (110.1 ov)*  vs  IND" />
-
-                    <TextView
-                        android:id="@+id/cricket_score_subtitle"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:textSize="12sp"
-                        android:singleLine="true"
+                        android:layout_weight="1"
+                        android:maxLines="2"
                         android:ellipsize="end"
-                        android:textColor="@color/now_playing_subtext"
-                        tools:text="2nd Test • Day 2 Session 2" />
+                        android:lineSpacingExtra="1dp"
+                        android:textSize="11sp"
+                        android:textColor="@color/app_text_color"
+                        tools:text="🏏 W. Sundar 10(60)\n🏏 D. Jurel* 7(45)" />
+
+                    <TextView
+                        android:id="@+id/cricket_widget_bowler"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:singleLine="true"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:gravity="end"
+                        android:textSize="11sp"
+                        android:textColor="@color/app_text_color"
+                        tools:text="⚾ N. Smith 1/29 (12.0)" />
                 </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/cricket_widget_balls_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:visibility="gone" />
             </LinearLayout>
         </androidx.cardview.widget.CardView>
 
@@ -193,87 +247,147 @@
             app:cardBackgroundColor="@color/now_playing_background">
 
             <LinearLayout
-                android:id="@+id/now_playing_content"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:padding="8dp">
-
-                <androidx.cardview.widget.CardView
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    app:cardCornerRadius="8dp"
-                    app:cardElevation="0dp"
-                    app:cardBackgroundColor="@android:color/transparent">
-
-                    <ImageView
-                        android:id="@+id/now_playing_art"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:scaleType="centerCrop"
-                        android:src="@drawable/ic_music_note"
-                        android:contentDescription="Album Art" />
-                </androidx.cardview.widget.CardView>
+                android:orientation="vertical"
+                android:paddingHorizontal="10dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="6dp">
 
                 <LinearLayout
-                    android:layout_width="0dp"
+                    android:id="@+id/now_playing_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:layout_marginStart="12dp"
-                    android:layout_marginEnd="8dp">
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
 
-                    <TextView
-                        android:id="@+id/now_playing_title"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:textStyle="bold"
-                        android:textSize="14sp"
-                        android:singleLine="true"
-                        android:ellipsize="marquee"
-                        android:marqueeRepeatLimit="marquee_forever"
-                        android:scrollHorizontally="true"
-                        android:textColor="@color/app_text_color"
-                        tools:text="Song Title" />
+                    <androidx.cardview.widget.CardView
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        app:cardCornerRadius="8dp"
+                        app:cardElevation="0dp"
+                        app:cardBackgroundColor="@android:color/transparent">
 
-                    <TextView
-                        android:id="@+id/now_playing_artist"
-                        android:layout_width="match_parent"
+                        <ImageView
+                            android:id="@+id/now_playing_art"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:scaleType="centerCrop"
+                            android:src="@drawable/ic_music_note"
+                            android:contentDescription="Album Art" />
+                    </androidx.cardview.widget.CardView>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:textSize="12sp"
-                        android:singleLine="true"
-                        android:ellipsize="end"
-                        android:textColor="@color/now_playing_subtext"
-                        tools:text="Artist Name" />
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:layout_marginStart="10dp"
+                        android:layout_marginEnd="6dp">
+
+                        <TextView
+                            android:id="@+id/now_playing_title"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textStyle="bold"
+                            android:textSize="14sp"
+                            android:singleLine="true"
+                            android:ellipsize="marquee"
+                            android:marqueeRepeatLimit="marquee_forever"
+                            android:scrollHorizontally="true"
+                            android:textColor="@color/app_text_color"
+                            tools:text="Song Title" />
+
+                        <TextView
+                            android:id="@+id/now_playing_artist"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textSize="12sp"
+                            android:singleLine="true"
+                            android:ellipsize="end"
+                            android:textColor="@color/now_playing_subtext"
+                            tools:text="Artist Name" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:id="@+id/btn_now_playing_prev"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:padding="5dp"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:src="@drawable/ic_skip_previous"
+                        android:contentDescription="Previous track" />
+
+                    <ImageView
+                        android:id="@+id/btn_now_playing_rewind"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:padding="5dp"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:src="@drawable/ic_replay_10"
+                        android:contentDescription="Rewind 10 seconds" />
+
+                    <ImageView
+                        android:id="@+id/btn_now_playing_play_pause"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:padding="5dp"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:src="@drawable/ic_play_arrow"
+                        android:contentDescription="Play/Pause" />
+
+                    <ImageView
+                        android:id="@+id/btn_now_playing_fast_forward"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:padding="5dp"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:src="@drawable/ic_forward_30"
+                        android:contentDescription="Fast Forward 30 seconds" />
+
+                    <ImageView
+                        android:id="@+id/btn_now_playing_next"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:padding="5dp"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:src="@drawable/ic_skip_next"
+                        android:contentDescription="Next track" />
                 </LinearLayout>
 
-                <ImageView
-                    android:id="@+id/btn_now_playing_prev"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:padding="6dp"
-                    android:background="?android:attr/selectableItemBackgroundBorderless"
-                    android:src="@drawable/ic_skip_previous"
-                    android:contentDescription="Previous track" />
+                <LinearLayout
+                    android:id="@+id/now_playing_progress_container"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
 
-                <ImageView
-                    android:id="@+id/btn_now_playing_play_pause"
-                    android:layout_width="42dp"
-                    android:layout_height="42dp"
-                    android:padding="6dp"
-                    android:background="?android:attr/selectableItemBackgroundBorderless"
-                    android:src="@drawable/ic_play_arrow"
-                    android:contentDescription="Play/Pause" />
+                    <TextView
+                        android:id="@+id/now_playing_elapsed"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="0:00"
+                        android:textSize="11sp"
+                        android:textColor="@color/now_playing_subtext" />
 
-                <ImageView
-                    android:id="@+id/btn_now_playing_next"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:padding="6dp"
-                    android:background="?android:attr/selectableItemBackgroundBorderless"
-                    android:src="@drawable/ic_skip_next"
-                    android:contentDescription="Next track" />
+                    <SeekBar
+                        android:id="@+id/now_playing_seekbar"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:max="1000"
+                        android:progress="0"
+                        android:paddingVertical="2dp" />
+
+                    <TextView
+                        android:id="@+id/now_playing_duration"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="0:00"
+                        android:textSize="11sp"
+                        android:textColor="@color/now_playing_subtext" />
+                </LinearLayout>
             </LinearLayout>
         </androidx.cardview.widget.CardView>
     </FrameLayout>

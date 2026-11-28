@@ -96,7 +96,6 @@ data class AppsDrawerAdapter(val context: Context) : RecyclerView.Adapter<AppsDr
         }
         holder.img.setOnClickListener(launchApp)
         holder.textView.setOnClickListener(launchApp)
-        holder.itemView.setOnClickListener(launchApp)
     }
 
     private data class WorkAppEntry(
