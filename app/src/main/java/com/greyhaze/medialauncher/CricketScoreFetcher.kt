@@ -1,9 +1,53 @@
 package com.greyhaze.medialauncher
 
-import android.text.Html
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+
+data class CricketBall(
+    val label: String,
+    val overNumber: Int
+)
+
+data class ScorecardBatter(
+    val name: String,
+    val dismissal: String,
+    val runs: String,
+    val balls: String,
+    val fours: String,
+    val sixes: String,
+    val strikeRate: String,
+    val isActive: Boolean,
+    val isNotOut: Boolean
+)
+
+data class ScorecardBowler(
+    val name: String,
+    val overs: String,
+    val maidens: String,
+    val runs: String,
+    val wickets: String,
+    val economy: String
+)
+
+data class ScorecardFallOfWicket(
+    val wicketNumber: Int,
+    val runs: Int,
+    val batterName: String,
+    val over: String
+)
+
+data class ScorecardInnings(
+    val period: Int,
+    val teamName: String,
+    val teamAbbr: String,
+    val scoreHeader: String,
+    val extrasLine: String,
+    val batters: List<ScorecardBatter>,
+    val bowlers: List<ScorecardBowler>,
+    val isCurrent: Boolean,
+    val fallOfWickets: List<ScorecardFallOfWicket> = emptyList()
+)
 
 data class CricketMatchScore(
     val leagueId: String,
@@ -11,7 +55,8 @@ data class CricketMatchScore(
     val scoreLine: String,
     val statusLine: String,
     val isLive: Boolean,
-    val recentBalls: List<String> = emptyList(),
+    val isFinished: Boolean = false,
+    val recentBalls: List<CricketBall> = emptyList(),
     val battersLine: String = "",
     val bowlerLine: String = ""
 )
@@ -31,78 +76,103 @@ data class CricketMatchDetails(
     val battersLine: String,
     val bowlerLine: String,
     val activePlayersSummary: String,
-    val recentBalls: List<String>,
-    val commentaries: List<CricketCommentaryItem>
+    val recentBalls: List<CricketBall>,
+    val commentaries: List<CricketCommentaryItem>,
+    val lastBallTimestampMs: Long = 0L,
+    val inningsList: List<ScorecardInnings> = emptyList()
 )
 
 object CricketScoreFetcher {
     private const val ESPN_HEADER_URL = "https://site.api.espn.com/apis/v2/scoreboard/header?sport=cricket"
+    internal const val POST_MATCH_RETENTION_MS = 60L * 60L * 1000L // 1 hour
+
+    private val postMatchFirstSeenMs = mutableMapOf<String, Long>()
+    private val seenLiveEventIds = mutableSetOf<String>()
 
     fun fetchIndiaLiveMatch(): CricketMatchScore? {
+        return fetchIndiaMatchWithDetails()?.first
+    }
+
+    internal fun fetchIndiaMatchWithDetails(): Pair<CricketMatchScore, CricketMatchDetails?>? {
         return try {
-            val baseMatch = fetchFromEspnApi() ?: return null
-            val details = fetchMatchDetails(baseMatch)
-            if (details != null) {
-                baseMatch.copy(
-                    recentBalls = details.recentBalls,
-                    battersLine = details.battersLine,
-                    bowlerLine = details.bowlerLine
-                )
-            } else {
-                baseMatch
+            val jsonStr = httpGet(ESPN_HEADER_URL) ?: return null
+            val candidates = parseIndiaCandidates(jsonStr)
+            if (candidates.isEmpty()) return null
+
+            val nowMs = System.currentTimeMillis()
+
+            // Prefer any in-progress match (including Stumps, Lunch, Tea, Innings Break, Delays)
+            val liveCandidate = candidates.firstOrNull { !it.isFinished }
+            if (liveCandidate != null) {
+                seenLiveEventIds.add(liveCandidate.eventId)
+                val details = fetchMatchDetails(liveCandidate)
+                val enriched = enrichMatchWithDetails(liveCandidate, details)
+                return enriched to details
             }
+
+            // Otherwise check recently finished matches (keep visible for 1 hour after conclusion)
+            for (finishedCandidate in candidates.filter { it.isFinished }) {
+                val details = fetchMatchDetails(finishedCandidate)
+                val lastBallTs = details?.lastBallTimestampMs ?: 0L
+                val isWithinRetention = isFinishedMatchEligible(
+                    eventId = finishedCandidate.eventId,
+                    lastBallTimestampMs = lastBallTs,
+                    nowMs = nowMs
+                )
+                if (isWithinRetention) {
+                    val enriched = enrichMatchWithDetails(finishedCandidate, details)
+                    return enriched to details
+                }
+            }
+            null
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun isActiveBallByBallPlay(event: JSONObject, fullStatus: JSONObject?): Boolean {
-        val status = event.optString("status", "")
-        val typeObj = fullStatus?.optJSONObject("type")
-        val state = typeObj?.optString("state", status) ?: status
-
-        // Must be in-progress ("in"), never pre-match ("pre") or finished ("post")
-        if (state != "in" && status != "in") return false
-
-        val eventSummary = event.optString("summary", "").trim()
-        val typeDescription = typeObj?.optString("description", "")?.trim() ?: ""
-        val typeDetail = typeObj?.optString("detail", "")?.trim() ?: ""
-        val session = fullStatus?.optString("session", "")?.trim() ?: ""
-
-        // Only show when ESPN marks active play ("Live") and NOT during Stumps, Innings Break, Lunch, Tea, Dinner, Rain/Bad Light Delays, etc.
-        if (!eventSummary.equals("Live", ignoreCase = true)) return false
-        if (!typeDescription.equals("Live", ignoreCase = true)) return false
-
-        val inactiveKeywords = listOf(
-            "stumps",
-            "innings break",
-            "lunch",
-            "tea",
-            "dinner",
-            "delayed",
-            "rain",
-            "bad light",
-            "wet outfield",
-            "abandoned",
-            "drawn",
-            "result",
-            "complete",
-            "postponed",
-            "cancelled"
-        )
-
-        val combinedStatus = "$eventSummary $typeDescription $typeDetail $session".lowercase()
-        if (inactiveKeywords.any { combinedStatus.contains(it) }) {
-            return false
+    internal fun isFinishedMatchEligible(
+        eventId: String,
+        lastBallTimestampMs: Long,
+        nowMs: Long
+    ): Boolean {
+        if (lastBallTimestampMs > 0L) {
+            return (nowMs - lastBallTimestampMs) <= POST_MATCH_RETENTION_MS
         }
-
-        return true
+        if (seenLiveEventIds.contains(eventId)) {
+            val firstSeen = postMatchFirstSeenMs.getOrPut(eventId) { nowMs }
+            return (nowMs - firstSeen) <= POST_MATCH_RETENTION_MS
+        }
+        return false
     }
 
-    private fun fetchFromEspnApi(): CricketMatchScore? {
-        val jsonStr = httpGet(ESPN_HEADER_URL) ?: return null
+    internal fun markSeenLiveForTest(eventId: String) {
+        seenLiveEventIds.add(eventId)
+    }
+
+    internal fun clearRetentionStateForTest() {
+        seenLiveEventIds.clear()
+        postMatchFirstSeenMs.clear()
+    }
+
+    private fun enrichMatchWithDetails(
+        baseMatch: CricketMatchScore,
+        details: CricketMatchDetails?
+    ): CricketMatchScore {
+        return if (details != null) {
+            baseMatch.copy(
+                recentBalls = details.recentBalls,
+                battersLine = details.battersLine,
+                bowlerLine = details.bowlerLine
+            )
+        } else {
+            baseMatch
+        }
+    }
+
+    internal fun parseIndiaCandidates(jsonStr: String): List<CricketMatchScore> {
+        val results = mutableListOf<CricketMatchScore>()
         val root = JSONObject(jsonStr)
-        val sports = root.optJSONArray("sports") ?: return null
+        val sports = root.optJSONArray("sports") ?: return results
 
         for (i in 0 until sports.length()) {
             val sport = sports.optJSONObject(i) ?: continue
@@ -115,8 +185,14 @@ object CricketScoreFetcher {
                     val event = events.optJSONObject(k) ?: continue
                     val eventId = event.optString("id", "")
                     val fullStatus = event.optJSONObject("fullStatus")
+                    val status = event.optString("status", "")
+                    val typeObj = fullStatus?.optJSONObject("type")
+                    val state = typeObj?.optString("state", status) ?: status
 
-                    if (!isActiveBallByBallPlay(event, fullStatus)) continue
+                    // Include both in-progress ("in", including breaks/stumps) and concluded ("post") matches
+                    val isInProgress = state == "in" || status == "in"
+                    val isFinished = !isInProgress && (state == "post" || status == "post")
+                    if (!isInProgress && !isFinished) continue
 
                     val competitors = event.optJSONArray("competitors") ?: continue
                     var hasIndiaNational = false
@@ -136,7 +212,7 @@ object CricketScoreFetcher {
                             hasIndiaNational = true
                         }
 
-                        val marker = if (id == battingTeamId && score.isNotEmpty()) "*" else ""
+                        val marker = if (!isFinished && id == battingTeamId && score.isNotEmpty()) "*" else ""
                         if (score.isNotEmpty()) {
                             teamScores.add("$abbr $score$marker")
                         } else {
@@ -149,41 +225,62 @@ object CricketScoreFetcher {
                     val scoreLine = teamScores.joinToString("  vs  ")
                     val title = event.optString("title", "").trim()
                     val session = fullStatus?.optString("session", "")?.trim() ?: ""
+                    val typeDescription = typeObj?.optString("description", "")?.trim() ?: ""
                     val summary = fullStatus?.optString("longSummary", "")?.takeIf { it.isNotEmpty() }
                         ?: fullStatus?.optString("summary", "")?.takeIf { it.isNotEmpty() }
-                        ?: event.optString("summary", "Live")
+                        ?: event.optString("summary", "").trim()
 
                     val statusParts = mutableListOf<String>()
-                    if (title.isNotEmpty()) statusParts.add(title)
-                    if (session.isNotEmpty()) statusParts.add(session)
+                    fun addPart(part: String) {
+                        if (part.isNotEmpty() && statusParts.none { it.equals(part, ignoreCase = true) }) {
+                            statusParts.add(part)
+                        }
+                    }
+
+                    addPart(title)
+                    addPart(session)
+                    if (typeDescription.isNotEmpty() &&
+                        !typeDescription.equals("Live", ignoreCase = true) &&
+                        !typeDescription.equals("Result", ignoreCase = true)
+                    ) {
+                        addPart(typeDescription)
+                    }
                     if (summary.isNotEmpty() && !summary.equals("Live", ignoreCase = true)) {
-                        statusParts.add(summary)
+                        addPart(summary)
                     }
 
                     val statusLine = if (statusParts.isNotEmpty()) {
                         statusParts.joinToString(" • ")
+                    } else if (isFinished) {
+                        "Final"
                     } else {
                         "LIVE"
                     }
 
-                    return CricketMatchScore(
-                        leagueId = leagueId,
-                        eventId = eventId,
-                        scoreLine = scoreLine,
-                        statusLine = statusLine,
-                        isLive = true
+                    results.add(
+                        CricketMatchScore(
+                            leagueId = leagueId,
+                            eventId = eventId,
+                            scoreLine = scoreLine,
+                            statusLine = statusLine,
+                            isLive = true,
+                            isFinished = isFinished
+                        )
                     )
                 }
             }
         }
-        return null
+        return results
     }
 
     fun fetchMatchDetails(match: CricketMatchScore): CricketMatchDetails? {
         if (match.leagueId.isEmpty() || match.eventId.isEmpty()) return null
         val summaryUrl = "https://site.api.espn.com/apis/site/v2/sports/cricket/${match.leagueId}/summary?event=${match.eventId}"
         val jsonStr = httpGet(summaryUrl) ?: return null
+        return parseMatchDetails(jsonStr, match)
+    }
 
+    internal fun parseMatchDetails(jsonStr: String, match: CricketMatchScore): CricketMatchDetails? {
         return try {
             val root = JSONObject(jsonStr)
             val header = root.optJSONObject("header")
@@ -216,14 +313,23 @@ object CricketScoreFetcher {
             var activePlayersSummary = ""
             var battersLine = ""
             var bowlerLine = ""
-            val recentBalls = mutableListOf<String>()
+            var lastBallTimestampMs = 0L
+            val recentBalls = mutableListOf<CricketBall>()
             val parsedCommentaries = mutableListOf<CricketCommentaryItem>()
 
             for (item in commList) {
+                val ts = item.optLong("bbbTimestamp", 0L)
+                if (ts > lastBallTimestampMs) {
+                    lastBallTimestampMs = ts
+                }
+
                 val overObj = item.optJSONObject("over")
                 val actualOver = overObj?.optString("overs", "")?.takeIf { it.isNotEmpty() && it != "0" && it != "0.0" }
                     ?: overObj?.optDouble("actual", 0.0)?.takeIf { it > 0.0 }?.toString()
                     ?: ""
+                val overNum = overObj?.optInt("number", 0)?.takeIf { it > 0 }
+                    ?: actualOver.substringBefore(".").toIntOrNull()?.plus(1)
+                    ?: -1
 
                 val shortText = cleanHtml(item.optString("shortText", ""))
                 val mainText = cleanHtml(item.optString("text", ""))
@@ -264,8 +370,8 @@ object CricketScoreFetcher {
                     }
                 }
 
-                // Collect last 6 balls badge summary
-                if (actualOver.isNotEmpty() && recentBalls.size < 6) {
+                // Collect up to 18 recent deliveries with over numbers for full-width display
+                if (actualOver.isNotEmpty() && recentBalls.size < 18) {
                     val ballBadge = when {
                         isDismissal || playDesc.contains("out") -> "W"
                         playDesc.contains("wide") -> if (scoreVal > 1) "${scoreVal}wd" else "wd"
@@ -275,7 +381,7 @@ object CricketScoreFetcher {
                         scoreVal == 0 -> "•"
                         else -> scoreVal.toString()
                     }
-                    recentBalls.add(ballBadge)
+                    recentBalls.add(CricketBall(label = ballBadge, overNumber = overNum))
                 }
 
                 val badge = when {
@@ -332,6 +438,8 @@ object CricketScoreFetcher {
                 }
             }
 
+            val inningsList = parseScorecardInnings(root, comp)
+
             CricketMatchDetails(
                 matchTitle = matchTitle,
                 scoreLine = match.scoreLine,
@@ -339,12 +447,228 @@ object CricketScoreFetcher {
                 battersLine = battersLine,
                 bowlerLine = bowlerLine,
                 activePlayersSummary = activePlayersSummary,
-                recentBalls = recentBalls.reversed(),
-                commentaries = parsedCommentaries
+                recentBalls = recentBalls,
+                commentaries = parsedCommentaries,
+                lastBallTimestampMs = lastBallTimestampMs,
+                inningsList = inningsList
             )
         } catch (_: Exception) {
             null
         }
+    }
+
+    private data class InningsMeta(
+        val period: Int,
+        val teamName: String,
+        val teamAbbr: String,
+        val scoreHeader: String,
+        val extrasLine: String,
+        val isCurrent: Boolean,
+        val fallOfWickets: List<ScorecardFallOfWicket>
+    )
+
+    private fun extractStatMap(statsObj: JSONObject?): Map<String, String> {
+        val result = mutableMapOf<String, String>()
+        val statsArr = statsObj?.optJSONArray("categories")?.optJSONObject(0)?.optJSONArray("stats")
+            ?: return result
+        for (i in 0 until statsArr.length()) {
+            val s = statsArr.optJSONObject(i) ?: continue
+            val name = s.optString("name", "")
+            if (name.isNotEmpty()) {
+                result[name] = s.optString("displayValue", "")
+            }
+        }
+        return result
+    }
+
+    internal fun parseScorecardInnings(root: JSONObject, comp: JSONObject?): List<ScorecardInnings> {
+        val metaByPeriod = mutableMapOf<Int, InningsMeta>()
+
+        val competitors = comp?.optJSONArray("competitors")
+        if (competitors != null) {
+            for (c in 0 until competitors.length()) {
+                val competitor = competitors.optJSONObject(c) ?: continue
+                val team = competitor.optJSONObject("team")
+                val teamName = team?.optString("displayName", team.optString("name", "")) ?: ""
+                val teamAbbr = team?.optString("abbreviation", teamName) ?: teamName
+                val linescores = competitor.optJSONArray("linescores") ?: continue
+
+                for (l in 0 until linescores.length()) {
+                    val ls = linescores.optJSONObject(l) ?: continue
+                    if (!ls.optBoolean("isBatting", false)) continue
+                    val period = ls.optInt("period", 0)
+                    if (period <= 0) continue
+
+                    val rawScore = ls.optString("score", "").trim()
+                    val oversVal = ls.optDouble("overs", 0.0)
+                    val scoreBase = if (rawScore.isNotEmpty()) {
+                        rawScore
+                    } else {
+                        val runs = ls.optInt("runs", 0)
+                        val wickets = ls.optInt("wickets", 0)
+                        if (wickets >= 10) "$runs" else "$runs/$wickets"
+                    }
+                    val scoreHeader = if (oversVal > 0.0 && !scoreBase.contains("ov", ignoreCase = true)) {
+                        val oversText = if (oversVal % 1.0 == 0.0) oversVal.toInt().toString() else oversVal.toString()
+                        "$scoreBase ($oversText ov)"
+                    } else {
+                        scoreBase
+                    }
+
+                    val statMap = extractStatMap(ls.optJSONObject("statistics"))
+                    val totalExtras = statMap["extras"]?.toIntOrNull() ?: 0
+                    val extrasParts = mutableListOf<String>()
+                    fun addExtra(key: String, label: String) {
+                        val v = statMap[key]?.toIntOrNull() ?: 0
+                        if (v > 0) extrasParts.add("$label $v")
+                    }
+                    addExtra("byes", "b")
+                    addExtra("legbyes", "lb")
+                    addExtra("wides", "w")
+                    addExtra("noballs", "nb")
+                    val extrasLine = when {
+                        totalExtras > 0 && extrasParts.isNotEmpty() ->
+                            "Extras: $totalExtras (${extrasParts.joinToString(", ")})"
+                        totalExtras > 0 -> "Extras: $totalExtras"
+                        else -> ""
+                    }
+
+                    val fowList = mutableListOf<ScorecardFallOfWicket>()
+                    val fowArr = ls.optJSONArray("fow")
+                    if (fowArr != null) {
+                        for (f in 0 until fowArr.length()) {
+                            val fowObj = fowArr.optJSONObject(f) ?: continue
+                            val wicketNumber = fowObj.optInt("wicketNumber", f + 1)
+                            val runs = fowObj.optInt("runs", 0)
+                            val wicketOverRaw = fowObj.optString("wicketOver", "").trim()
+                            val athlete = fowObj.optJSONObject("athlete")
+                            val batterName = athlete?.optString(
+                                "displayName",
+                                athlete.optString("shortName", athlete.optString("name", ""))
+                            )?.trim() ?: ""
+                            if (batterName.isNotEmpty() || wicketOverRaw.isNotEmpty()) {
+                                fowList.add(
+                                    ScorecardFallOfWicket(
+                                        wicketNumber = wicketNumber,
+                                        runs = runs,
+                                        batterName = batterName,
+                                        over = wicketOverRaw
+                                    )
+                                )
+                            }
+                        }
+                        fowList.sortBy { it.wicketNumber }
+                    }
+
+                    metaByPeriod[period] = InningsMeta(
+                        period = period,
+                        teamName = teamName,
+                        teamAbbr = teamAbbr,
+                        scoreHeader = scoreHeader,
+                        extrasLine = extrasLine,
+                        isCurrent = ls.optInt("isCurrent", 0) == 1,
+                        fallOfWickets = fowList
+                    )
+                }
+            }
+        }
+
+        val battersByPeriod = mutableMapOf<Int, MutableList<Pair<Int, ScorecardBatter>>>()
+        val bowlersByPeriod = mutableMapOf<Int, MutableList<Pair<Int, ScorecardBowler>>>()
+
+        val rosters = root.optJSONArray("rosters") ?: return emptyList()
+        for (r in 0 until rosters.length()) {
+            val rosterObj = rosters.optJSONObject(r) ?: continue
+            val rosterArr = rosterObj.optJSONArray("roster") ?: continue
+            for (p in 0 until rosterArr.length()) {
+                val player = rosterArr.optJSONObject(p) ?: continue
+                val athlete = player.optJSONObject("athlete") ?: continue
+                val playerName = athlete.optString(
+                    "displayName",
+                    athlete.optString("name", athlete.optString("shortName", ""))
+                ).trim()
+                if (playerName.isEmpty()) continue
+
+                val linescores = player.optJSONArray("linescores") ?: continue
+                for (l in 0 until linescores.length()) {
+                    val periodLs = linescores.optJSONObject(l) ?: continue
+                    val period = periodLs.optInt("period", 0)
+                    if (period <= 0) continue
+
+                    val sub = periodLs.optJSONArray("linescores")?.optJSONObject(0) ?: periodLs
+                    val statsObj = sub.optJSONObject("statistics") ?: periodLs.optJSONObject("statistics")
+                    val statMap = extractStatMap(statsObj)
+
+                    if (statMap["batted"] == "1") {
+                        val pos = statMap["battingPosition"]?.toIntOrNull() ?: 99
+                        val battingObj = statsObj?.optJSONObject("batting")
+                        val isActive = battingObj?.optBoolean("active", false) == true
+                        val outShortText = cleanHtml(
+                            battingObj?.optJSONObject("outDetails")?.optString("shortText", "") ?: ""
+                        )
+                        val isNotOut = statMap["notouts"] == "1" ||
+                            statMap["outs"] == "0" ||
+                            outShortText.equals("not out", ignoreCase = true) ||
+                            isActive
+                        val dismissal = when {
+                            outShortText.isNotEmpty() -> outShortText
+                            isNotOut -> "not out"
+                            else -> ""
+                        }
+
+                        val batter = ScorecardBatter(
+                            name = playerName,
+                            dismissal = dismissal,
+                            runs = statMap["runs"] ?: "0",
+                            balls = statMap["ballsFaced"] ?: "0",
+                            fours = statMap["fours"] ?: "0",
+                            sixes = statMap["sixes"] ?: "0",
+                            strikeRate = statMap["strikeRate"] ?: "-",
+                            isActive = isActive,
+                            isNotOut = isNotOut
+                        )
+                        battersByPeriod.getOrPut(period) { mutableListOf() }.add(pos to batter)
+                    }
+
+                    if (statMap["inningsBowled"] == "1") {
+                        val pos = statMap["bowlingPosition"]?.toIntOrNull() ?: 99
+                        val bowler = ScorecardBowler(
+                            name = playerName,
+                            overs = statMap["overs"] ?: "0",
+                            maidens = statMap["maidens"] ?: "0",
+                            runs = statMap["conceded"] ?: "0",
+                            wickets = statMap["wickets"] ?: "0",
+                            economy = statMap["economyRate"] ?: "-"
+                        )
+                        bowlersByPeriod.getOrPut(period) { mutableListOf() }.add(pos to bowler)
+                    }
+                }
+            }
+        }
+
+        val allPeriods = (metaByPeriod.keys + battersByPeriod.keys + bowlersByPeriod.keys).toSortedSet()
+        val inningsList = mutableListOf<ScorecardInnings>()
+        for (period in allPeriods) {
+            val batters = battersByPeriod[period]?.sortedBy { it.first }?.map { it.second } ?: emptyList()
+            val bowlers = bowlersByPeriod[period]?.sortedBy { it.first }?.map { it.second } ?: emptyList()
+            if (batters.isEmpty() && bowlers.isEmpty()) continue
+
+            val meta = metaByPeriod[period]
+            inningsList.add(
+                ScorecardInnings(
+                    period = period,
+                    teamName = meta?.teamName ?: "Innings $period",
+                    teamAbbr = meta?.teamAbbr ?: "INN $period",
+                    scoreHeader = meta?.scoreHeader ?: "",
+                    extrasLine = meta?.extrasLine ?: "",
+                    batters = batters,
+                    bowlers = bowlers,
+                    isCurrent = meta?.isCurrent ?: false,
+                    fallOfWickets = meta?.fallOfWickets ?: emptyList()
+                )
+            )
+        }
+        return inningsList
     }
 
     private fun compactPlayerName(rawName: String): String {
@@ -388,9 +712,21 @@ object CricketScoreFetcher {
         }
     }
 
-    private fun cleanHtml(raw: String): String {
+    internal fun cleanHtml(raw: String): String {
         if (raw.isEmpty()) return ""
-        return Html.fromHtml(raw, Html.FROM_HTML_MODE_LEGACY).toString().trim()
+        return raw
+            .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
+            .replace(Regex("<[^>]+>"), "")
+            .replace("&amp;", "&")
+            .replace("&dagger;", "†")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
+            .replace("&nbsp;", " ")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace(Regex("\\s{2,}"), " ")
+            .trim()
     }
 
     private fun httpGet(urlString: String): String? {

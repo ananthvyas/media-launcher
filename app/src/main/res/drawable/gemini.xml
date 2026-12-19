@@ -1,0 +1,48 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="512dp"
+    android:height="512dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <!-- Mint background circle -->
+    <path
+        android:fillColor="#AEE6E0"
+        android:pathData="M256,48 C141.1,48 48,141.1 48,256 C48,370.9 141.1,464 256,464 C370.9,464 464,370.9 464,256 C464,141.1 370.9,48 256,48 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="22"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"/>
+    <!-- Shade arc -->
+    <path
+        android:fillColor="#82CFC7"
+        android:pathData="M256,48 C370.9,48 464,141.1 464,256 C464,370.9 370.9,464 256,464 C335,430 390,350 390,256 C390,162 335,82 256,48 Z"/>
+    <!-- Re-stroke outer circle -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M256,48 C141.1,48 48,141.1 48,256 C48,370.9 141.1,464 256,464 C370.9,464 464,370.9 464,256 C464,141.1 370.9,48 256,48 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="22"/>
+    <!-- Main 4-point Gemini sparkle (Yellow/Gold) -->
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M244,118 C244,196 296,248 374,248 C296,248 244,300 244,378 C244,300 192,248 114,248 C192,248 244,196 244,118 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="22"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"/>
+    <!-- Upper-right accent sparkle (Coral Pink) -->
+    <path
+        android:fillColor="#FF7597"
+        android:pathData="M356,120 C356,150 376,170 406,170 C376,170 356,190 356,220 C356,190 336,170 306,170 C336,170 356,150 356,120 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="18"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"/>
+    <!-- Lower-right accent sparkle (Teal) -->
+    <path
+        android:fillColor="#479396"
+        android:pathData="M354,304 C354,326 368,340 390,340 C368,340 354,354 354,376 C354,354 340,340 318,340 C340,340 354,326 354,304 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="18"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"/>
+</vector>

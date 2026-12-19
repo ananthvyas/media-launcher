@@ -18,6 +18,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.TextUtils
 import android.util.Log
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -336,15 +337,75 @@ class HomeScreenFragment : Fragment() {
         val statusView = dialogView.findViewById<TextView>(R.id.overlay_status_line)
         val activePlayersView = dialogView.findViewById<TextView>(R.id.overlay_active_players)
         val recentBallsContainer = dialogView.findViewById<LinearLayout>(R.id.overlay_recent_balls_container)
+        val tabCommentary = dialogView.findViewById<TextView>(R.id.tab_commentary)
+        val tabCommentaryIndicator = dialogView.findViewById<View>(R.id.tab_commentary_indicator)
+        val tabScorecard = dialogView.findViewById<TextView>(R.id.tab_scorecard)
+        val tabScorecardIndicator = dialogView.findViewById<View>(R.id.tab_scorecard_indicator)
+        val commentaryScroll = dialogView.findViewById<View>(R.id.overlay_commentary_scroll)
         val commentaryContainer = dialogView.findViewById<LinearLayout>(R.id.overlay_commentary_container)
+        val scorecardSection = dialogView.findViewById<View>(R.id.overlay_scorecard_section)
+        val inningsTabsContainer = dialogView.findViewById<LinearLayout>(R.id.overlay_innings_tabs)
+        val scorecardContainer = dialogView.findViewById<LinearLayout>(R.id.overlay_scorecard_container)
         val btnRefresh = dialogView.findViewById<TextView>(R.id.btn_overlay_refresh)
         val btnClose = dialogView.findViewById<TextView>(R.id.btn_overlay_close)
         val btnOpenWillow = dialogView.findViewById<View>(R.id.btn_overlay_open_willow)
+
+        var selectedTab = 0 // 0 = Commentary, 1 = Scorecard
+        var selectedInningsPeriod: Int? = null
+        var latestDetails: CricketMatchDetails? = null
+
+        val activeTextColor = ctx.resources.getColor(R.color.app_text_color, null)
+        val inactiveTextColor = ctx.resources.getColor(R.color.now_playing_subtext, null)
+        val accentColor = Color.parseColor("#479396")
+
+        fun updateTabUi() {
+            if (selectedTab == 0) {
+                tabCommentary.setTextColor(activeTextColor)
+                tabCommentaryIndicator.setBackgroundColor(accentColor)
+                tabScorecard.setTextColor(inactiveTextColor)
+                tabScorecardIndicator.setBackgroundColor(Color.TRANSPARENT)
+                commentaryScroll.visibility = View.VISIBLE
+                scorecardSection.visibility = View.GONE
+            } else {
+                tabCommentary.setTextColor(inactiveTextColor)
+                tabCommentaryIndicator.setBackgroundColor(Color.TRANSPARENT)
+                tabScorecard.setTextColor(activeTextColor)
+                tabScorecardIndicator.setBackgroundColor(accentColor)
+                commentaryScroll.visibility = View.GONE
+                scorecardSection.visibility = View.VISIBLE
+            }
+        }
+
+        fun renderScorecardTab() {
+            val inningsList = latestDetails?.inningsList ?: emptyList()
+            populateScorecard(
+                ctx = ctx,
+                inningsTabsContainer = inningsTabsContainer,
+                scorecardContainer = scorecardContainer,
+                inningsList = inningsList,
+                selectedPeriod = selectedInningsPeriod,
+                onSelectPeriod = { period ->
+                    selectedInningsPeriod = period
+                    renderScorecardTab()
+                }
+            )
+        }
+
+        (tabCommentary.parent as? View)?.setOnClickListener {
+            selectedTab = 0
+            updateTabUi()
+        }
+        (tabScorecard.parent as? View)?.setOnClickListener {
+            selectedTab = 1
+            updateTabUi()
+            renderScorecardTab()
+        }
 
         scoreView.text = match.scoreLine
         statusView.text = match.statusLine
         activePlayersView.text = "Loading live scorecard & commentary..."
         renderRecentBallsRow(ctx, recentBallsContainer, match.recentBalls)
+        updateTabUi()
 
         val dialog = AlertDialog.Builder(ctx)
             .setView(dialogView)
@@ -353,12 +414,14 @@ class HomeScreenFragment : Fragment() {
         fun loadDetails() {
             btnRefresh.text = "Loading..."
             Thread {
-                val refreshedMatch = CricketScoreFetcher.fetchIndiaLiveMatch() ?: match
-                val details = CricketScoreFetcher.fetchMatchDetails(refreshedMatch)
+                val refreshedPair = CricketScoreFetcher.fetchIndiaMatchWithDetails()
+                val refreshedMatch = refreshedPair?.first ?: match
+                val details = refreshedPair?.second ?: CricketScoreFetcher.fetchMatchDetails(refreshedMatch)
                 cricketPollHandler.post {
                     if (!dialog.isShowing) return@post
                     btnRefresh.text = "↻ Refresh"
                     latestCricketMatch = refreshedMatch
+                    latestDetails = details
                     cricketScoreTitle?.text = refreshedMatch.scoreLine
                     cricketScoreSubtitle?.text = refreshedMatch.statusLine
                     updateWidgetPlayersView(refreshedMatch)
@@ -378,6 +441,7 @@ class HomeScreenFragment : Fragment() {
 
                         renderRecentBallsRow(ctx, recentBallsContainer, details.recentBalls)
                         populateCommentaryItems(ctx, commentaryContainer, details.commentaries)
+                        renderScorecardTab()
                     } else {
                         activePlayersView.text = "Unable to load detailed commentary right now."
                     }
@@ -422,48 +486,397 @@ class HomeScreenFragment : Fragment() {
         }
     }
 
-    private fun renderRecentBallsRow(ctx: Context, container: LinearLayout, balls: List<String>) {
-        container.removeAllViews()
+    private fun renderRecentBallsRow(ctx: Context, container: LinearLayout, balls: List<CricketBall>) {
         if (balls.isEmpty()) {
+            container.removeAllViews()
             container.visibility = View.GONE
             return
         }
         container.visibility = View.VISIBLE
-        val density = ctx.resources.displayMetrics.density
 
-        val labelView = TextView(ctx).apply {
-            text = " LAST 6:"
-            textSize = 10f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(ctx.resources.getColor(R.color.now_playing_subtext, null))
-            setPadding(0, 0, (6 * density).toInt(), 0)
+        val renderAction = Runnable {
+            container.removeAllViews()
+            val density = ctx.resources.displayMetrics.density
+            val availableWidthPx = if (container.width > 0) {
+                container.width
+            } else {
+                (ctx.resources.displayMetrics.widthPixels - (96 * density)).toInt()
+            }
+
+            val chipHeightPx = (20 * density).toInt()
+            val singleChipWidthPx = (20 * density).toInt()
+            val multiChipWidthPx = (28 * density).toInt()
+            val chipEndMarginPx = (4 * density).toInt()
+            val delimiterWidthPx = (1.5f * density).toInt().coerceAtLeast(1)
+            val delimiterHeightPx = (14 * density).toInt()
+            val delimiterStartMarginPx = (3 * density).toInt()
+            val delimiterEndMarginPx = (7 * density).toInt()
+            val delimiterTotalWidthPx = delimiterWidthPx + delimiterStartMarginPx + delimiterEndMarginPx
+
+            fun chipWidthFor(ball: CricketBall): Int {
+                return if (ball.label.length > 1) multiChipWidthPx else singleChipWidthPx
+            }
+
+            // Walk forward from most recent ball (index 0) and pack as many as fit full width
+            var usedWidthPx = 0
+            var count = 0
+            for (i in balls.indices) {
+                val ball = balls[i]
+                val chipWidth = chipWidthFor(ball)
+                val needsDelimiterBefore = i > 0 &&
+                    balls[i - 1].overNumber > 0 &&
+                    ball.overNumber > 0 &&
+                    balls[i - 1].overNumber != ball.overNumber
+                val itemTotalWidth = chipWidth +
+                    (if (i > 0) chipEndMarginPx else 0) +
+                    (if (needsDelimiterBefore) delimiterTotalWidthPx else 0)
+
+                if (i > 0 && usedWidthPx + itemTotalWidth > availableWidthPx) {
+                    break
+                }
+                usedWidthPx += itemTotalWidth
+                count = i + 1
+            }
+
+            val visibleBalls = balls.subList(0, count)
+            for (idx in visibleBalls.indices) {
+                val ball = visibleBalls[idx]
+                if (idx > 0) {
+                    val prevBall = visibleBalls[idx - 1]
+                    if (prevBall.overNumber > 0 &&
+                        ball.overNumber > 0 &&
+                        prevBall.overNumber != ball.overNumber
+                    ) {
+                        val delimiter = View(ctx).apply {
+                            layoutParams = LinearLayout.LayoutParams(delimiterWidthPx, delimiterHeightPx).apply {
+                                marginStart = delimiterStartMarginPx
+                                marginEnd = delimiterEndMarginPx
+                            }
+                            setBackgroundColor(Color.parseColor("#888888"))
+                        }
+                        container.addView(delimiter)
+                    }
+                }
+
+                val (bgColor, textColor) = when {
+                    ball.label == "W" -> Color.parseColor("#FF7597") to Color.WHITE
+                    ball.label == "4" || ball.label == "6" -> Color.parseColor("#479396") to Color.WHITE
+                    ball.label == "•" -> Color.parseColor("#3A3A3C") to Color.parseColor("#CCCCCC")
+                    else -> Color.parseColor("#525256") to Color.WHITE
+                }
+
+                val isMulti = ball.label.length > 1
+                val chip = TextView(ctx).apply {
+                    text = ball.label
+                    textSize = 10f
+                    gravity = Gravity.CENTER
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(textColor)
+                    minWidth = singleChipWidthPx
+                    if (isMulti) {
+                        setPadding((4 * density).toInt(), 0, (4 * density).toInt(), 0)
+                    }
+                    layoutParams = LinearLayout.LayoutParams(
+                        if (isMulti) LinearLayout.LayoutParams.WRAP_CONTENT else singleChipWidthPx,
+                        chipHeightPx
+                    ).apply {
+                        if (idx < visibleBalls.size - 1) {
+                            marginEnd = chipEndMarginPx
+                        }
+                    }
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 10 * density
+                        setColor(bgColor)
+                    }
+                }
+                container.addView(chip)
+            }
         }
-        container.addView(labelView)
 
-        for (ball in balls) {
-            val (bgColor, textColor) = when {
-                ball == "W" -> Color.parseColor("#FF7597") to Color.WHITE
-                ball == "4" || ball == "6" -> Color.parseColor("#479396") to Color.WHITE
-                ball == "•" -> Color.parseColor("#3A3A3C") to Color.parseColor("#CCCCCC")
-                else -> Color.parseColor("#525256") to Color.WHITE
+        if (container.width > 0) {
+            renderAction.run()
+        } else {
+            container.post(renderAction)
+        }
+    }
+
+    private fun populateScorecard(
+        ctx: Context,
+        inningsTabsContainer: LinearLayout,
+        scorecardContainer: LinearLayout,
+        inningsList: List<ScorecardInnings>,
+        selectedPeriod: Int?,
+        onSelectPeriod: (Int) -> Unit
+    ) {
+        inningsTabsContainer.removeAllViews()
+        scorecardContainer.removeAllViews()
+        val density = ctx.resources.displayMetrics.density
+        val textColorPrimary = ctx.resources.getColor(R.color.app_text_color, null)
+        val textColorSecondary = ctx.resources.getColor(R.color.now_playing_subtext, null)
+        val accentColor = Color.parseColor("#479396")
+
+        if (inningsList.isEmpty()) {
+            inningsTabsContainer.visibility = View.GONE
+            val emptyView = TextView(ctx).apply {
+                text = "Scorecard not available yet."
+                textSize = 13f
+                setTextColor(textColorSecondary)
+                setPadding(0, (8 * density).toInt(), 0, (8 * density).toInt())
+            }
+            scorecardContainer.addView(emptyView)
+            return
+        }
+
+        val activeInnings = inningsList.firstOrNull { it.period == selectedPeriod }
+            ?: inningsList.firstOrNull { it.isCurrent }
+            ?: inningsList.last()
+
+        if (inningsList.size > 1) {
+            inningsTabsContainer.visibility = View.VISIBLE
+            for (inn in inningsList) {
+                val isSelected = inn.period == activeInnings.period
+                val pillLabel = if (inn.scoreHeader.isNotEmpty()) {
+                    "${inn.teamAbbr} ${inn.scoreHeader}"
+                } else {
+                    inn.teamAbbr
+                }
+                val pill = TextView(ctx).apply {
+                    text = pillLabel
+                    textSize = 11.5f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(if (isSelected) Color.WHITE else textColorPrimary)
+                    setPadding(
+                        (10 * density).toInt(),
+                        (5 * density).toInt(),
+                        (10 * density).toInt(),
+                        (5 * density).toInt()
+                    )
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        marginEnd = (6 * density).toInt()
+                    }
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 12 * density
+                        setColor(
+                            if (isSelected) accentColor
+                            else ctx.resources.getColor(R.color.now_playing_background, null)
+                        )
+                    }
+                    setOnClickListener { onSelectPeriod(inn.period) }
+                }
+                inningsTabsContainer.addView(pill)
+            }
+        } else {
+            inningsTabsContainer.visibility = View.GONE
+        }
+
+        fun makeCell(text: String, widthDp: Int, color: Int, bold: Boolean = false): TextView {
+            return TextView(ctx).apply {
+                this.text = text
+                textSize = 11.5f
+                gravity = Gravity.END
+                setTextColor(color)
+                if (bold) setTypeface(typeface, Typeface.BOLD)
+                layoutParams = LinearLayout.LayoutParams(
+                    (widthDp * density).toInt(),
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            }
+        }
+
+        fun addDivider(topDp: Int = 4, bottomDp: Int = 4) {
+            val divider = View(ctx).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    (1 * density).toInt()
+                ).apply {
+                    topMargin = (topDp * density).toInt()
+                    bottomMargin = (bottomDp * density).toInt()
+                }
+                setBackgroundColor(Color.parseColor("#22888888"))
+            }
+            scorecardContainer.addView(divider)
+        }
+
+        // Batting Section
+        if (activeInnings.batters.isNotEmpty()) {
+            val batHeader = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, (2 * density).toInt(), 0, (4 * density).toInt())
+                addView(TextView(ctx).apply {
+                    text = "BATTER"
+                    textSize = 10.5f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(textColorSecondary)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                addView(makeCell("R", 30, textColorSecondary, bold = true))
+                addView(makeCell("B", 30, textColorSecondary, bold = true))
+                addView(makeCell("4s", 26, textColorSecondary, bold = true))
+                addView(makeCell("6s", 26, textColorSecondary, bold = true))
+                addView(makeCell("SR", 42, textColorSecondary, bold = true))
+            }
+            scorecardContainer.addView(batHeader)
+            addDivider(0, 4)
+
+            for (batter in activeInnings.batters) {
+                val row = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, (2 * density).toInt(), 0, (2 * density).toInt())
+                }
+
+                val nameCol = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+
+                val displayBatterName = if (batter.isActive || batter.isNotOut) "${batter.name}*" else batter.name
+                nameCol.addView(TextView(ctx).apply {
+                    text = displayBatterName
+                    textSize = 12.5f
+                    setSingleLine(true)
+                    ellipsize = TextUtils.TruncateAt.END
+                    setTextColor(textColorPrimary)
+                    if (batter.isActive || batter.isNotOut) {
+                        setTypeface(typeface, Typeface.BOLD)
+                    }
+                })
+
+                if (batter.dismissal.isNotEmpty()) {
+                    nameCol.addView(TextView(ctx).apply {
+                        text = batter.dismissal
+                        textSize = 10.5f
+                        setSingleLine(true)
+                        ellipsize = TextUtils.TruncateAt.END
+                        setTextColor(if (batter.isNotOut) accentColor else textColorSecondary)
+                    })
+                }
+
+                row.addView(nameCol)
+                row.addView(makeCell(batter.runs, 30, textColorPrimary, bold = true))
+                row.addView(makeCell(batter.balls, 30, textColorSecondary))
+                row.addView(makeCell(batter.fours, 26, textColorSecondary))
+                row.addView(makeCell(batter.sixes, 26, textColorSecondary))
+                row.addView(makeCell(batter.strikeRate, 42, textColorSecondary))
+                scorecardContainer.addView(row)
+                addDivider(3, 3)
             }
 
-            val sizePx = (20 * density).toInt()
-            val chip = TextView(ctx).apply {
-                text = ball
-                textSize = 10f
-                gravity = Gravity.CENTER
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(textColor)
-                layoutParams = LinearLayout.LayoutParams(sizePx, sizePx).apply {
-                    marginEnd = (5 * density).toInt()
+            if (activeInnings.extrasLine.isNotEmpty() || activeInnings.scoreHeader.isNotEmpty()) {
+                val footer = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(0, (4 * density).toInt(), 0, (2 * density).toInt())
                 }
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(bgColor)
+                if (activeInnings.extrasLine.isNotEmpty()) {
+                    footer.addView(TextView(ctx).apply {
+                        text = activeInnings.extrasLine
+                        textSize = 11.5f
+                        setTextColor(textColorSecondary)
+                    })
                 }
+                if (activeInnings.scoreHeader.isNotEmpty()) {
+                    footer.addView(TextView(ctx).apply {
+                        text = "Total: ${activeInnings.scoreHeader}"
+                        textSize = 12.5f
+                        setTypeface(typeface, Typeface.BOLD)
+                        setTextColor(textColorPrimary)
+                        setPadding(0, (2 * density).toInt(), 0, 0)
+                    })
+                }
+                scorecardContainer.addView(footer)
             }
-            container.addView(chip)
+        }
+
+        // Fall of Wickets Section
+        if (activeInnings.fallOfWickets.isNotEmpty()) {
+            val fowHeader = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, (14 * density).toInt(), 0, (4 * density).toInt())
+                addView(TextView(ctx).apply {
+                    text = "FALL OF WICKETS"
+                    textSize = 10.5f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(textColorSecondary)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                addView(makeCell("SCORE", 48, textColorSecondary, bold = true))
+                addView(makeCell("OVER", 42, textColorSecondary, bold = true))
+            }
+            scorecardContainer.addView(fowHeader)
+            addDivider(0, 4)
+
+            for (fow in activeInnings.fallOfWickets) {
+                val row = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, (3 * density).toInt(), 0, (3 * density).toInt())
+                }
+                row.addView(TextView(ctx).apply {
+                    text = fow.batterName
+                    textSize = 12f
+                    setSingleLine(true)
+                    ellipsize = TextUtils.TruncateAt.END
+                    setTextColor(textColorPrimary)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                row.addView(makeCell("${fow.runs}/${fow.wicketNumber}", 48, textColorPrimary, bold = true))
+                row.addView(makeCell(fow.over, 42, textColorSecondary))
+                scorecardContainer.addView(row)
+                addDivider(3, 3)
+            }
+        }
+
+        // Bowling Section
+        if (activeInnings.bowlers.isNotEmpty()) {
+            val bowlHeader = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, (14 * density).toInt(), 0, (4 * density).toInt())
+                addView(TextView(ctx).apply {
+                    text = "BOWLER"
+                    textSize = 10.5f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(textColorSecondary)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                addView(makeCell("O", 34, textColorSecondary, bold = true))
+                addView(makeCell("M", 24, textColorSecondary, bold = true))
+                addView(makeCell("R", 32, textColorSecondary, bold = true))
+                addView(makeCell("W", 26, textColorSecondary, bold = true))
+                addView(makeCell("ECON", 40, textColorSecondary, bold = true))
+            }
+            scorecardContainer.addView(bowlHeader)
+            addDivider(0, 4)
+
+            for (bowler in activeInnings.bowlers) {
+                val row = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, (3 * density).toInt(), 0, (3 * density).toInt())
+                }
+                row.addView(TextView(ctx).apply {
+                    text = bowler.name
+                    textSize = 12.5f
+                    setSingleLine(true)
+                    ellipsize = TextUtils.TruncateAt.END
+                    setTextColor(textColorPrimary)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                row.addView(makeCell(bowler.overs, 34, textColorSecondary))
+                row.addView(makeCell(bowler.maidens, 24, textColorSecondary))
+                row.addView(makeCell(bowler.runs, 32, textColorSecondary))
+                row.addView(makeCell(bowler.wickets, 26, textColorPrimary, bold = true))
+                row.addView(makeCell(bowler.economy, 40, textColorSecondary))
+                scorecardContainer.addView(row)
+                addDivider(3, 3)
+            }
         }
     }
 
